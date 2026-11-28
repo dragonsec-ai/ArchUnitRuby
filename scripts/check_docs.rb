@@ -9,6 +9,7 @@ OUTPUT = ROOT.join('docs')
 REQUIRED_FILES = %w[
   index.html file.API.html file.GUIDE.html _index.html class_list.html css/archunit.css
   js/archunit.js assets/logo-rounded.png assets/social-preview.png .nojekyll robots.txt sitemap.xml
+  assets/archunitruby-demo-preview.gif assets/archunitruby-demo.mp4
 ].freeze
 
 def internal_target(page, href)

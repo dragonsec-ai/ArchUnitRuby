@@ -26,7 +26,7 @@ ArchUnit.project_files.in_folder('app/api/**')
 ArchUnitRuby analyzes source with Prism without booting your application. It is the Ruby member
 of the [ArchUnitEverything family](#community), inspired by—but not affiliated with—ArchUnit.
 
-[Quickstart](#quickstart) · [Capabilities](#capabilities) · [User guide](GUIDE.md) ·
+[Quickstart](#quickstart) · [Demo](#demo) · [Capabilities](#capabilities) · [User guide](GUIDE.md) ·
 [API contract](API.md) · [Documentation site](https://dragonsec-ai.github.io/ArchUnitRuby/) ·
 [Example project](#example-project) · [Limitations](#limitations)
 
@@ -123,7 +123,19 @@ Remove that dependency in this small fixture to return to green. In an applicati
 the interaction through your intended service boundary instead of merely suppressing the test.
 In a long-lived process, clear the graph cache after source edits; separate RSpec runs start fresh.
 
-[Complete workflows](GUIDE.md) · [Watch the recorded demo](https://github.com/user-attachments/assets/9b7305a0-deee-454d-b99e-f8fac63d06ab)
+[Complete workflows](GUIDE.md)
+
+<a id="demo"></a>
+
+## Demo
+
+Watch a real RSpec architecture test fail when the API reaches directly into the database,
+then pass after the API goes through a service. The test itself never changes.
+
+[![ArchUnitRuby demo preview: a forbidden dependency fails, then the unchanged test passes](assets/archunitruby-demo-preview.gif)](assets/archunitruby-demo.mp4)
+
+[Watch the full demo (34 seconds, captioned)](assets/archunitruby-demo.mp4) ·
+[Try the quickstart](#quickstart)
 
 <a id="capabilities"></a>
 
@@ -272,6 +284,7 @@ has normal Ruby behavior.
 The [Ruby RAG example](https://github.com/TristanKruse/ArchUnitRuby-TestRepo-RAG) is a small layered
 application with intentional architecture violations. Use it for a hands-on walkthrough;
 its tests also run against the current checkout in our CI.
+[Watch the longer RAG walkthrough](https://github.com/user-attachments/assets/9b7305a0-deee-454d-b99e-f8fac63d06ab).
 
 The library dogfoods its own architecture. CI checks Ruby 3.3/3.4/4.0 on Linux and Ruby 4.0 on
 Windows, gates runtime-library coverage at 98% line / 90% branch, validates docs and package
