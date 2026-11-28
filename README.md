@@ -132,9 +132,10 @@ In a long-lived process, clear the graph cache after source edits; separate RSpe
 Watch a real RSpec architecture test fail when the API reaches directly into the database,
 then pass after the API goes through a service. The test itself never changes.
 
-[![ArchUnitRuby demo preview: a forbidden dependency fails, then the unchanged test passes](assets/archunitruby-demo-preview.gif)](assets/archunitruby-demo.mp4)
+[![ArchUnitRuby demo preview: a forbidden dependency fails, then the unchanged test passes](assets/archunitruby-demo-preview.gif)](https://dragonsec-ai.github.io/ArchUnitRuby/demo.html)
 
-[Watch the full demo (34 seconds, captioned)](assets/archunitruby-demo.mp4) ·
+[Watch the full demo (34 seconds, captioned)](https://dragonsec-ai.github.io/ArchUnitRuby/demo.html) ·
+[Download the MP4](assets/archunitruby-demo.mp4) ·
 [Try the quickstart](#quickstart)
 
 <a id="capabilities"></a>

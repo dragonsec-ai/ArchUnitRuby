@@ -384,6 +384,14 @@ tt {
   font-family: var(--au-mono);
 }
 
+.archunit-demo-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--au-code);
+  border-radius: var(--au-radius);
+}
+
 pre,
 .source_code {
   background: var(--au-code) !important;

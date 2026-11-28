@@ -7,8 +7,6 @@
 --no-stats
 --asset docs-assets/custom.css:css/archunit.css
 --asset docs-assets/custom.js:js/archunit.js
---asset assets/archunitruby-demo-preview.gif:assets/archunitruby-demo-preview.gif
---asset assets/archunitruby-demo.mp4:assets/archunitruby-demo.mp4
 lib/**/*.rb
 -
 README.md

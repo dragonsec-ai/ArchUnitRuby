@@ -8,8 +8,11 @@ OUTPUT = ROOT.join('docs')
 STYLESHEET = OUTPUT.join('css', 'archunit.css')
 THEME_SCRIPT = OUTPUT.join('js', 'archunit.js')
 LOGO = OUTPUT.join('assets', 'logo-rounded.png')
-SOCIAL_PREVIEW = OUTPUT.join('assets', 'social-preview.png')
+SITE_ASSETS = %w[
+  logo-rounded.png social-preview.png archunitruby-demo-preview.gif archunitruby-demo.mp4
+].freeze
 SITE_URL = 'https://dragonsec-ai.github.io/ArchUnitRuby/'
+DEMO_URL = "#{SITE_URL}demo.html".freeze
 SOURCE_URL = 'https://github.com/dragonsec-ai/ArchUnitRuby/blob/main/'
 DOCUMENT_PAGES = {
   'README.md' => 'index.html', 'GUIDE.md' => 'file.GUIDE.html', 'API.md' => 'file.API.html'
@@ -86,6 +89,7 @@ def prepare_page(path)
   content = page.binread.force_encoding(Encoding::UTF_8)
 
   rewrite_source_links(content, page)
+  content.gsub!(%(href="#{DEMO_URL}"), %(href="#{relative_href(OUTPUT.join('demo.html'), page)}"))
   if page.basename.to_s.match?(/\A(?:class|method|file)_list\.html\z/)
     content.sub!('<body>', '<body class="archunit-list">')
   end
@@ -95,8 +99,8 @@ def prepare_page(path)
 end
 
 FileUtils.mkdir_p(LOGO.dirname)
-FileUtils.cp(ROOT.join('assets', 'logo-rounded.png'), LOGO)
-FileUtils.cp(ROOT.join('assets', 'social-preview.png'), SOCIAL_PREVIEW)
+FileUtils.cp(SITE_ASSETS.map { |asset| ROOT.join('assets', asset) }, LOGO.dirname)
+FileUtils.cp(ROOT.join('docs-assets', 'demo.html'), OUTPUT.join('demo.html'))
 
 raise 'YARD did not generate the documentation stylesheet' unless STYLESHEET.file?
 raise 'YARD did not copy the documentation theme script' unless THEME_SCRIPT.file?

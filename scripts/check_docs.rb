@@ -9,7 +9,7 @@ OUTPUT = ROOT.join('docs')
 REQUIRED_FILES = %w[
   index.html file.API.html file.GUIDE.html _index.html class_list.html css/archunit.css
   js/archunit.js assets/logo-rounded.png assets/social-preview.png .nojekyll robots.txt sitemap.xml
-  assets/archunitruby-demo-preview.gif assets/archunitruby-demo.mp4
+  demo.html assets/archunitruby-demo-preview.gif assets/archunitruby-demo.mp4
 ].freeze
 
 def internal_target(page, href)
@@ -65,6 +65,12 @@ fragments.concat(ArchUnitDocumentationLinks.source_errors(ROOT))
 raise "Broken document anchors:\n#{fragments.join("\n")}" unless fragments.empty?
 
 guide = OUTPUT.join('index.html').binread.force_encoding(Encoding::UTF_8)
+demo = OUTPUT.join('demo.html').binread.force_encoding(Encoding::UTF_8)
+unless guide.include?('href="demo.html"') && demo.match?(/<video\b[^>]*\bcontrols\b/) &&
+       demo.include?('src="assets/archunitruby-demo.mp4"')
+  raise 'The demo link must open a page with a playable captioned MP4'
+end
+
 unrendered = {
   'GitHub badge Markdown' => '[![',
   'backtick code fence' => "#{96.chr * 3}ruby"
