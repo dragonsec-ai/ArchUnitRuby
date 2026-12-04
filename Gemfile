@@ -10,6 +10,6 @@ gem 'kramdown', '~> 2.6.1'
 gem 'minitest', '~> 5.25'
 gem 'rake', '~> 13.2'
 gem 'rspec', '~> 3.13'
-gem 'rubocop', '~> 1.92'
+gem 'rubocop', '~> 1.93'
 gem 'simplecov', '~> 0.22', require: false
 gem 'yard', '~> 0.9.45'
