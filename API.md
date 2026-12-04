@@ -160,6 +160,11 @@ The `source_calls` analysis scope has no dependency counts. A baseline matches o
 file, method name, receiver form and safe-navigation flag, not receiver identity or line number.
 It accepts at most the previously recorded number of matching calls.
 
+For non-ASCII method names, pass a String or Symbol in the source identifier's encoding. JSON
+adds `name_encoding` and hexadecimal `name_bytes` alongside the display name for these calls.
+Baselines created before the encoding fix for non-ASCII calls need review and regeneration:
+the previous identities did not distinguish encodings. ASCII baselines are unaffected.
+
 Named-call rules share a cached source inventory per project and effective source exclusions. They
 don't change or reuse the dependency graph: a mixed graph and call suite has separate source passes.
 Use `clear_cache: true` or `ArchUnit.clear_graph_cache` after source edits in a long-lived process.

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'test_violation'
+require_relative '../common/identifier_text'
 
 module ArchUnit
   module Testing
@@ -11,7 +12,7 @@ module ArchUnit
       def named_call(violation)
         call = violation.call
         TestViolation.new(
-          message: "Forbidden method call '#{call.name}'",
+          message: "Forbidden method call '#{Common::IdentifierText.utf8(call.name)}'",
           details: "#{call.file}:#{call.line}:#{call.column} (#{call.receiver} receiver)."
         )
       end

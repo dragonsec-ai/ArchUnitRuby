@@ -2,6 +2,7 @@
 
 require_relative '../testing/violation_factory'
 require_relative 'method_signature_payload'
+require_relative 'named_call_payload'
 require 'json'
 
 module ArchUnit
@@ -56,8 +57,10 @@ module ArchUnit
 
       def self.named_call(value)
         call = value.call
-        { 'file' => identifier(call.file), 'name' => call.name, 'receiver' => call.receiver.to_s,
-          'safe_navigation' => call.safe_navigation }
+        fields = NamedCallPayload.fields(call.name).transform_keys(&:to_s)
+        { 'file' => identifier(call.file) }.merge(
+          fields, 'receiver' => call.receiver.to_s, 'safe_navigation' => call.safe_navigation
+        )
       end
 
       def self.method_signature(value)

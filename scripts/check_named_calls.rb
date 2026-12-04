@@ -32,5 +32,7 @@ Dir.mktmpdir('archunit-named-call-smoke') do |dir|
   abort 'missing named-call evidence' unless evidence == ['delete_all', 1, 7]
   file.write("store.read\nraise 'never execute target'")
   check_named_call(root, expected_status: 0)
+  file.binwrite("# encoding: binary\nstore.r\xE9sumer\n".b)
+  check_named_call(root, expected_status: 0)
 end
 puts 'Named call rule passed the CLI red-to-green smoke without executing target code.'

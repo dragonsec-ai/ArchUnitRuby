@@ -2,6 +2,7 @@
 
 require_relative '../testing/violation_factory'
 require_relative 'method_signature_payload'
+require_relative 'named_call_payload'
 
 module ArchUnit
   module CLI
@@ -22,7 +23,7 @@ module ArchUnit
         when Files::Assertion::CycleViolation
           result[:cycle_reporting] = 'witness' if violation.witness?
         when Files::Assertion::NamedCallViolation
-          result[:call] = violation.call.to_h
+          result[:call] = violation.call.to_h.merge(NamedCallPayload.fields(violation.call.name))
         when Classes::Assertion::MethodSignatureViolation
           result[:method_signature] = MethodSignaturePayload.build(violation)
         when Classes::Assertion::EmptyClassSelectionViolation
