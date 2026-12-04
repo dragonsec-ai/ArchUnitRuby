@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Preserve Ruby identifier encodings in named-call rules and baseline identities. Binary-encoded
+  calls no longer crash unrelated rules. Review and regenerate older non-ASCII named-call baseline
+  entries; existing ASCII fingerprints remain valid.
+
 ## 1.2.0 - 2026-11-28
 
 Additive release over 1.1.0. Existing import-only checks and exhaustive cycle reporting remain

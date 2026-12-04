@@ -85,8 +85,27 @@ RSpec.describe ArchUnit::Files::FluentApi::NamedCallCondition do
     expect(condition.names).to be_frozen
     expect { rule([]) }.to raise_error(ArgumentError, /at least one/)
     expect { rule(' ') }.to raise_error(ArgumentError, /method names/)
+    expect { rule("\xFF") }.to raise_error(ArgumentError, /method names/)
     expect { rule('read', :bare) }.to raise_error(ArgumentError, /NamedCallOptions/)
     expect { ArchUnit::NamedCallOptions.new(receiver: :self) }.to raise_error(ArgumentError)
+  end
+
+  it 'matches Ruby identifiers exactly across source encodings' do
+    utf8 = "r\u00E9sumer"
+    latin1 = utf8.encode('ISO-8859-1')
+    write('queries/utf8.rb', "store.#{utf8}")
+    source = "# encoding: iso-8859-1\nstore.#{utf8}".encode('ISO-8859-1')
+    @root.join('queries/latin1.rb').binwrite(source)
+    expect(rule(utf8).check.map { |hit| hit.call.file }).to eq(['queries/utf8.rb'])
+    expect(rule(latin1.to_sym).check.map { |hit| hit.call.file }).to eq(['queries/latin1.rb'])
+  end
+
+  it 'does not block unrelated checks on valid binary-encoded source' do
+    write('queries/source.rb', "# encoding: binary\nstore.r\xE9sumer\n".b)
+    expect(rule).to pass
+    result = rule("r\xE9sumer".b).check
+    expect(result.map { |hit| hit.call.name }).to eq(["r\xE9sumer".b])
+    expect(ArchUnit.format_violations(result)).to include('r\xE9sumer')
   end
 
   it 'reuses parsing across rules and refreshes facts with clear_cache or global clearing' do

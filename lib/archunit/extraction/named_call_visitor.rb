@@ -25,7 +25,7 @@ module ArchUnit
       def call_site(node)
         location = node.message_loc
         Common::Extraction::CallSite.new(
-          file: @file, name: node.name.to_s.encode(Encoding::UTF_8).freeze,
+          file: @file, name: node.name.to_s.freeze,
           receiver: receiver_form(node.receiver), safe_navigation: node.safe_navigation?,
           line: location.start_line, column: location.start_column + 1
         )

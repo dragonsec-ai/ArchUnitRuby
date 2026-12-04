@@ -75,4 +75,57 @@ RSpec.describe ArchUnit::CLI, 'named method call restrictions' do
       'kind' => 'source_calls', 'status' => 'error'
     )
   end
+
+  it 'rejects accepted debt when the same spelling becomes a distinct Ruby identifier' do
+    name = "r\u00E9sumer"
+    @root.join('.archunit.rb').write(<<~'RUBY')
+      rule('read only') do
+        name = "r\u00E9sumer"
+        project_files.should_not.contain_calls_named([name, name.encode('ISO-8859-1')])
+      end
+    RUBY
+    @source.binwrite("store.#{name}\n")
+    expect(check('baseline', '--output', @debt.to_s).first).to eq(0)
+    expect(check('check', '--baseline', @debt.to_s).first).to eq(0)
+    @source.binwrite("# encoding: iso-8859-1\nstore.#{name}\n".encode('ISO-8859-1'))
+    code, report = check('check', '--baseline', @debt.to_s)
+    expect(code).to eq(1)
+    expect(report.fetch('baseline')).to include('accepted_count' => 0, 'new_count' => 1,
+                                                'stale_count' => 1)
+    expect(report.dig('rules', 0, 'violations', 0, 'call')).to include(
+      'name' => name, 'name_encoding' => 'ISO-8859-1', 'name_bytes' => '72e973756d6572'
+    )
+  end
+
+  it 'serializes a binary identifier without emitting invalid UTF-8' do
+    @root.join('.archunit.rb').write(<<~'RUBY')
+      rule('read only') { project_files.should_not.contain_calls_named("r\xE9sumer".b) }
+    RUBY
+    @source.binwrite("# encoding: binary\nstore.r\xE9sumer\n".b)
+    code, report = check
+    expect(code).to eq(1)
+    violation = report.dig('rules', 0, 'violations', 0)
+    expect(violation.fetch('message')).to include('r\xE9sumer')
+    expect(violation.fetch('call')).to include(
+      'name_encoding' => 'ASCII-8BIT', 'name_bytes' => '72e973756d6572'
+    )
+  end
+
+  it 'does not silently trust old non-ASCII baseline entries that lacked encoding identity' do
+    @root.join('.archunit.rb').write(<<~'RUBY')
+      rule('read only') { project_files.should_not.contain_calls_named("r\u00E9sumer") }
+    RUBY
+    @source.write("store.r\u00E9sumer")
+    expect(check('baseline', '--output', @debt.to_s).first).to eq(0)
+    old_document = JSON.parse(@debt.read)
+    entry = old_document.fetch('entries').first
+    entry['data'] = entry.fetch('data').except('name_encoding', 'name_bytes')
+    entry['fingerprint'] = ArchUnit::CLI::BaselineFingerprint.digest(entry)
+    @debt.write(JSON.generate(old_document))
+
+    code, report = check('check', '--baseline', @debt.to_s)
+    expect(code).to eq(1)
+    expect(report.fetch('baseline')).to include('accepted_count' => 0, 'new_count' => 1,
+                                                'stale_count' => 1)
+  end
 end

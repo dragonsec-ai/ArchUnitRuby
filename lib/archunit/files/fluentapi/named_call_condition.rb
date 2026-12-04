@@ -33,11 +33,14 @@ module ArchUnit
         end
 
         def method_name(value)
-          if (value.is_a?(String) || value.is_a?(Symbol)) && !value.to_s.strip.empty?
-            return value.to_s.encode(Encoding::UTF_8).freeze
-          end
+          name = value.to_s if value.is_a?(String) || value.is_a?(Symbol)
+          return name.dup.freeze if valid_name?(name)
 
           raise ArgumentError, 'method names must be non-blank Strings or Symbols'
+        end
+
+        def valid_name?(name)
+          name&.encoding&.ascii_compatible? && name.valid_encoding? && !name.strip.empty?
         end
 
         def perform_check(options)
