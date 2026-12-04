@@ -1,7 +1,7 @@
 # ArchUnitRuby API Guide
 
 This guide is the stable map of ArchUnitRuby's public fluent API. The
-[class and method reference](https://dragonsec-ai.github.io/ArchUnitRuby/class_list.html)
+[class and method reference](https://dragonsec-ai.github.io/ArchUnitRuby/_index.html)
 is generated from the source, while this page explains
 which entry point to choose and how the stages fit together.
 

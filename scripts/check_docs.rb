@@ -6,6 +6,7 @@ require_relative 'documentation_links'
 
 ROOT = Pathname.new(__dir__).join('..').expand_path
 OUTPUT = ROOT.join('docs')
+PAGES_SITE = 'https://dragonsec-ai.github.io/ArchUnitRuby/'
 REQUIRED_FILES = %w[
   index.html file.API.html file.GUIDE.html _index.html class_list.html css/archunit.css
   js/archunit.js assets/logo-rounded.png assets/social-preview.png .nojekyll robots.txt sitemap.xml
@@ -21,12 +22,23 @@ def internal_target(page, href)
 end
 
 def check_reference_navigation(page, content)
-  return unless content.include?('class="archunit-topbar"')
+  check_reference_link(page, content, 'Reference') if content.include?('class="archunit-topbar"')
+  return unless page.basename.to_s == 'file.API.html'
 
-  href = content[%r{<a href="([^"]+)">Reference</a>}, 1]
-  return if href && internal_target(page, href) == OUTPUT.join('_index.html')
+  check_reference_link(page, content, 'class and method reference')
+end
 
-  raise "Reference must link to the full API index from #{page.relative_path_from(OUTPUT)}"
+def check_reference_link(page, content, label)
+  hrefs = content.scan(%r{<a href="([^"]+)">#{label}</a>}).flatten
+  return if !hrefs.empty? && hrefs.all? { |href| full_reference_index?(page, href) }
+
+  raise "#{label} must link to the full API index from #{page.relative_path_from(OUTPUT)}"
+end
+
+def full_reference_index?(page, href)
+  return href == "#{PAGES_SITE}_index.html" if href.start_with?(PAGES_SITE)
+
+  internal_target(page, href) == OUTPUT.join('_index.html')
 end
 
 missing = REQUIRED_FILES.reject { |relative| OUTPUT.join(relative).exist? }

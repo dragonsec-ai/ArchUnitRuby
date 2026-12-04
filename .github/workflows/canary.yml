@@ -10,6 +10,7 @@ on:
       - 'benchmark/extraction.rb'
       - 'benchmark/real_world_canary.rb'
       - 'benchmark/canary/**'
+      - 'scripts/check_rails_zeitwerk_canary.rb'
       - 'spec/benchmark/**'
       - '.github/workflows/canary.yml'
 
@@ -75,5 +76,48 @@ jobs:
         with:
           name: canary-${{ matrix.name }}-${{ github.run_id }}
           path: archunit/pkg/canary-${{ matrix.name }}.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  rails-preset:
+    name: Rails preset — pinned Discourse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: archunit
+          persist-credentials: false
+      - name: Check out pinned Rails source only
+        uses: actions/checkout@v7
+        with:
+          repository: discourse/discourse
+          ref: 2de9c9be4f89e392fe500dd27f928d6b1184bf09
+          path: corpus
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/controllers/about_controller.rb
+            /app/services/badge_granter.rb
+            /app/models/badge.rb
+            /config/application.rb
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+          working-directory: archunit
+      - name: Verify the allowed and forbidden cases
+        working-directory: archunit
+        run: |
+          mkdir -p pkg
+          bundle exec ruby scripts/check_rails_zeitwerk_canary.rb ../corpus | tee pkg/rails-zeitwerk.json
+        shell: bash
+      - name: Retain the canary results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canary-rails-zeitwerk
+          path: archunit/pkg/rails-zeitwerk.json
           if-no-files-found: warn
           retention-days: 14

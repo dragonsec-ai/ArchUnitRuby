@@ -26,7 +26,7 @@ ArchUnit.project_files.in_folder('app/api/**')
 ArchUnitRuby analyzes source with Prism without booting your application. It is the Ruby member
 of the [ArchUnitEverything family](#community), inspired by—but not affiliated with—ArchUnit.
 
-[Quickstart](#quickstart) · [Capabilities](#capabilities) · [User guide](GUIDE.md) ·
+[Quickstart](#quickstart) · [Demo](#demo) · [Capabilities](#capabilities) · [User guide](GUIDE.md) ·
 [API contract](API.md) · [Documentation site](https://dragonsec-ai.github.io/ArchUnitRuby/) ·
 [Example project](#example-project) · [Limitations](#limitations)
 
@@ -123,7 +123,18 @@ Remove that dependency in this small fixture to return to green. In an applicati
 the interaction through your intended service boundary instead of merely suppressing the test.
 In a long-lived process, clear the graph cache after source edits; separate RSpec runs start fresh.
 
-[Complete workflows](GUIDE.md) · [Watch the recorded demo](https://github.com/user-attachments/assets/9b7305a0-deee-454d-b99e-f8fac63d06ab)
+[Complete workflows](GUIDE.md)
+
+<a id="demo"></a>
+
+## Demo
+
+See ArchUnitRuby in action in the same screencast featured on the
+[ArchUnit Ruby page](https://www.archunit.net/ruby/).
+
+[![Watch the ArchUnitRuby demo on YouTube](https://i.ytimg.com/vi/yMbZWEv8DJA/hqdefault.jpg)](https://www.youtube.com/watch?v=yMbZWEv8DJA)
+
+[Watch on YouTube](https://www.youtube.com/watch?v=yMbZWEv8DJA)
 
 <a id="capabilities"></a>
 
