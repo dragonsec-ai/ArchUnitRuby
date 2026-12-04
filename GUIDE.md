@@ -779,6 +779,12 @@ layers contain files but no cross-file import connects any two selected files. A
 independent set of files can also trigger the hint. It is not a violation or a count of missed
 references, and it does not change the exit code. Plain Ruby, RSpec and Minitest checks stay silent.
 
+The [pinned Discourse canary](https://github.com/dragonsec-ai/ArchUnitRuby/blob/main/scripts/check_rails_zeitwerk_canary.rb)
+checks real controller, service, and model files from a Rails app without booting it. In a
+disposable copy, a model-to-controller constant reference fails expanded analysis. Imports-only
+still passes; adding one unrelated, allowed import removes even its advisory. Use
+`imports_and_constants` in Rails CI for this policy, and verify it against a known violation.
+
 In trusted CLI configuration use `rule('Core independent') { architecture_preset(:hexagonal) }`;
 the helper defaults to the CLI's selected project root. Public `ArchUnit.architecture_preset` uses
 normal project auto-discovery when no locator is supplied.
