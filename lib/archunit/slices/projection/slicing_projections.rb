@@ -17,20 +17,27 @@ module ArchUnit
       end
 
       def slice_by_pattern(pattern, except: nil)
-        regexp = slice_pattern_regexp(pattern)
-        slice_by_regex(regexp, except:)
+        slice_by(slice_pattern_regexp(pattern), pattern, except)
       end
 
       def slice_by_regex(regexp, except: nil)
         regexp = immutable_regexp(regexp)
+        slice_by(regexp, regexp, except)
+      end
+
+      def slice_by(regexp, pattern, except)
         selector = Common::RegexFactory.path_matcher('**', except:)
-        SliceProjection.new do |path|
+        definition = Common::Filter.new(
+          regexp:, target: :path, exclusions: selector.exclusions, pattern:
+        )
+        SliceProjection.new(definition:) do |path|
           next unless Common::PatternMatching.matches_pattern?(path, selector)
 
           match = regexp.match(path)
           match && non_empty_capture(match[1])
         end
       end
+      private_class_method :slice_by
 
       def slice_by_file_suffix(labeling)
         labels = immutable_suffix_labels(labeling)

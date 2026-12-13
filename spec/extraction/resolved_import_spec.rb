@@ -22,6 +22,22 @@ RSpec.describe ArchUnit::Extraction::ResolvedImport do
     expect(resolved_import.resolved_path).to be_frozen
   end
 
+  it 'locates the import call by column and source text' do
+    text = +"require_relative '../support'"
+    import = described_class.new(
+      module_name: '../support', import_kind: :require_relative, line_number: 7, column: 3, text:
+    )
+    text.replace('changed')
+
+    expect(import).to have_attributes(column: 3, text: "require_relative '../support'")
+    expect(import.text).to be_frozen
+    [{ column: 0 }, { column: '3' }, { text: :require }].each do |invalid|
+      expect do
+        described_class.new(module_name: 'json', import_kind: :require, line_number: 1, **invalid)
+      end.to raise_error(ArgumentError, /column must be nil or a positive Integer/)
+    end
+  end
+
   it 'permits an unresolved import' do
     import = described_class.new(
       module_name: 'unknown_library',

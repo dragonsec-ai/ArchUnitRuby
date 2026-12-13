@@ -71,6 +71,19 @@ RSpec.describe ArchUnit::SliceProjections do
     expect(projection.slice_labels(graph)).to be_frozen
   end
 
+  it 'describes pattern and regex slicing by the definition as written' do
+    pattern = described_class.slice_by_pattern('lib/app/(**)/', except: ['lib/app/legacy/**'])
+    regex = described_class.slice_by_regex(%r{\Alib/app/([^/]+)/})
+
+    expect(pattern.definition).to have_attributes(pattern: 'lib/app/(**)/', target: :path)
+    expect(pattern.definition.exclusions.map(&:pattern).uniq).to eq(['lib/app/legacy/**'])
+    expect(regex.definition.pattern).to eq(%r{\Alib/app/([^/]+)/})
+    expect(described_class.slice_by_file_suffix('_service' => 'services').definition).to be_nil
+    expect(described_class.identity.definition).to be_nil
+    expect { ArchUnit::SliceProjection.new(definition: 'lib/**') { nil } }
+      .to raise_error(ArgumentError, 'definition must be a Filter or nil')
+  end
+
   it 'validates patterns, suffix mappings, paths, edges, and labeler results' do
     expect { described_class.slice_by_pattern('lib/**') }
       .to raise_error(ArgumentError, /exactly one/)

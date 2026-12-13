@@ -33,17 +33,42 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
 
   let(:flag) { %w[--cycle-reporting witness] }
 
-  it 'keeps the default payload and order identical to explicit exhaustive mode' do
-    legacy = invoke
-    expect(legacy).to eq(invoke('--cycle-reporting', 'exhaustive'))
-    expect(legacy.first).to eq(1)
-    expect(legacy.last.dig('summary', 'violation_count')).to eq(3)
-    expect(legacy.last).not_to have_key('cycle_reporting')
-    expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
+  it 'reports the shortest cycle through each file by default and every path on request' do
+    default = invoke
+    expect(default).to eq(invoke('--cycle-reporting', 'shortest'))
+    expect(default.first).to eq(1)
+    # a -> b -> a and a -> c -> a; a -> b -> c -> a is the shortest cycle through no file.
+    paths = default.last.dig('rules', 0, 'violations').map { |violation| violation['details'] }
+    expect(paths.map { |details| details.lines.map { |line| line[/\A\S+/] } }).to eq(
+      [%w[a.rb:1:1 b.rb:2:1], %w[a.rb:2:1 c.rb:1:1]]
+    )
+    expect(default.last).not_to have_key('cycle_reporting')
+    exhaustive = invoke('--cycle-reporting', 'exhaustive')
+    expect(exhaustive.last.dig('summary', 'violation_count')).to eq(3)
+    expect(exhaustive.last).not_to have_key('cycle_reporting')
+  end
+
+  it 'accepts every shortest cycle from an exhaustive baseline and reports the rest as stale' do
+    baseline = invoke('--output', @debt.to_s, '--cycle-reporting', 'exhaustive',
+                      command: 'baseline')
+    expect(baseline.first).to eq(0)
     bytes = @debt.binread
+    code, json = invoke('--baseline', @debt.to_s)
+    expect(code).to eq(1)
+    expect(json['baseline']).to include('accepted_count' => 2, 'new_count' => 0,
+                                        'stale_count' => 1)
     accepted = invoke('--baseline', @debt.to_s, '--cycle-reporting', 'exhaustive')
+    expect(accepted.first).to eq(0)
     expect(accepted.last.dig('baseline', 'accepted_count')).to eq(3)
     expect(@debt.binread).to eq(bytes)
+  end
+
+  it 'accepts its own shortest cycles with a baseline made in the default mode' do
+    expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
+    code, json = invoke('--baseline', @debt.to_s)
+    expect(code).to eq(0)
+    expect(json['baseline']).to include('accepted_count' => 2, 'new_count' => 0,
+                                        'stale_count' => 0)
   end
 
   it 'labels samples as witnesses in text and additive JSON without changing the failed exit' do
@@ -54,7 +79,8 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
     expect(json.dig('rules', 0, 'violations', 0)).to include(
       'cycle_reporting' => 'witness', 'type' => ArchUnit::CycleViolation.name
     )
-    expect(invoke(*flag, format: 'text').last).to include('Cycle witness (not exhaustive)')
+    expect(invoke(*flag, format: 'text').last)
+      .to include('1. Circular dependency detected (witness, not exhaustive)')
     @root.join('a.rb').write('# fixed')
     code, json = invoke(*flag)
     expect(code).to eq(0)

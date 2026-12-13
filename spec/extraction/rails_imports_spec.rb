@@ -53,13 +53,11 @@ RSpec.describe 'explicit Rails import analysis' do
         import_kinds: [:require_dependency]
       }
       expect(dependencies(options(mode))).to contain_exactly(have_attributes(attributes))
-      if mode == :imports_and_constants
-        evidence = dependencies(options(mode)).first.evidence
-        expect(evidence).to contain_exactly(have_attributes(kind: :require_dependency, name: 'item',
-                                                            line_number: 1))
-      else
-        expect(dependencies(options(mode)).first.evidence).to be_empty
-      end
+      evidence = dependencies(options(mode)).first.evidence
+      expect(evidence).to contain_exactly(
+        have_attributes(kind: :require_dependency, name: 'item', line_number: 1, column: 1,
+                        text: "#{receiver}require_dependency 'item'")
+      )
     end
   end
 

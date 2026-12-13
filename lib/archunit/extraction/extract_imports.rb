@@ -67,7 +67,8 @@ module ArchUnit
 
     def parsed_imports(parse_result, profile, source_path:, rails_imports:)
       ExtractionProfile.measure(profile, :import_extraction) do
-        visitor = ImportVisitor.new(source_path:, syntax_tree: parse_result.value, rails_imports:)
+        visitor = ImportVisitor.new(source_path:, syntax_tree: parse_result.value, rails_imports:,
+                                    comments: parse_result.comments)
         visitor.visit(parse_result.value)
         profile&.increment(:unresolved_imports, visitor.unresolved_imports)
         reject_ignored_imports(visitor.imports, parse_result.comments)
@@ -88,7 +89,8 @@ module ArchUnit
 
     def ignore_directives(comments)
       comments.filter_map do |comment|
-        match = IGNORE_DIRECTIVE.match(comment.location.slice)
+        # A comment may hold bytes that are invalid in the file's encoding.
+        match = IGNORE_DIRECTIVE.match(comment.location.slice.scrub)
         next unless match
 
         [comment.location.start_line, comment.trailing?, directive_modules(match[:modules])]
@@ -116,12 +118,14 @@ module ArchUnit
     private_class_method :ignored_module?
 
     def resolved_import(located_import, resolver)
-      module_name, import_kind, line_number, end_line = located_import
+      module_name, import_kind, line_number, end_line, column, text = located_import
       ResolvedImport.new(
         module_name: module_name,
         import_kind: import_kind,
         line_number: line_number,
         end_line: end_line,
+        column: column,
+        text: text,
         resolved_path: resolver.resolve(module_name, import_kind)
       )
     end

@@ -66,12 +66,34 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
     dependencies = extract.reject { |edge| edge.source == edge.target }
 
     expect(dependencies).to contain_exactly(
-      ArchUnit::Edge.new(
+      have_attributes(
         source: 'lib/source.rb',
         target: 'lib/target.rb',
         external: false,
         import_kinds: [:require_relative]
       )
+    )
+    expect(dependencies.first.evidence.map { |item| [item.line_number, item.column, item.text] })
+      .to eq([[1, 1, "require_relative 'target'"], [2, 1, "require_relative 'target'"]])
+  end
+
+  it 'counts columns in characters, without a byte order mark, and drops comments from text' do
+    create_file('lib/bom.rb', "﻿require_relative 'target'\n")
+    create_file('lib/accent.rb', "x = 'é'; require_relative 'target'\n")
+    latin = "# encoding: iso-8859-1\nx = 'caf\xE9'; require_relative 'target'\n".b
+    create_file('lib/latin.rb', latin)
+    create_file('lib/multi.rb', "require_relative( # é\n  'target' # =)\n)\n")
+    create_file('lib/target.rb')
+
+    evidence = extract.reject { |edge| edge.source == edge.target }.to_h do |edge|
+      [edge.source, edge.evidence.map { |item| [item.line_number, item.column, item.text] }]
+    end
+
+    expect(evidence).to eq(
+      'lib/bom.rb' => [[1, 1, "require_relative 'target'"]],
+      'lib/accent.rb' => [[1, 10, "require_relative 'target'"]],
+      'lib/latin.rb' => [[2, 13, "require_relative 'target'"]],
+      'lib/multi.rb' => [[1, 1, "require_relative( \n  'target' \n)"]]
     )
   end
 
@@ -83,7 +105,13 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
         source: 'lib/source.rb',
         target: 'lib/source.rb',
         external: false,
-        import_kinds: [:require_relative]
+        import_kinds: [:require_relative],
+        evidence: [
+          ArchUnit::DependencyEvidence.new(
+            source: 'lib/source.rb', kind: :require_relative, name: 'source', line_number: 1,
+            column: 1, text: "require_relative 'source'"
+          )
+        ]
       )
     )
   end

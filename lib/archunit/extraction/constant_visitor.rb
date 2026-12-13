@@ -1,28 +1,36 @@
 # frozen_string_literal: true
 
 require 'prism'
+require_relative 'literal_constant_lookup'
 require_relative 'rails_association_calls'
+require_relative 'reference_text'
+require_relative '../common/extraction/source_column'
 require_relative 'static_constant_name'
 
 module ArchUnit
   module Extraction
     # Collects declarations and uses with Ruby's lexical (not textual path) nesting.
+    # rubocop:disable-next Metrics/ClassLength -- One visitor owns the state of a single AST walk.
     class ConstantVisitor < Prism::Visitor
       include StaticConstantName
+      include LiteralConstantLookup
 
       Definition = Data.define(:name, :line_number, :class_declaration)
-      Reference = Data.define(:name, :nesting, :inherited_scope, :line_number, :end_line)
+      Reference = Data.define(
+        :name, :nesting, :inherited_scope, :line_number, :end_line, :column, :text
+      )
 
       attr_reader :definitions, :references, :inherited_namespaces, :associations
 
-      def initialize(namespace_names: nil, rails_associations: false)
+      def initialize(namespace_names: nil, rails_associations: false, comments: [])
         super()
         @namespace_names = namespace_names
+        @comments = comments
         @definitions = []
         @references = []
         @nesting = []
         @inherited_namespaces = []
-        @associations = RailsAssociationCalls.new if rails_associations
+        @associations = RailsAssociationCalls.new(comments) if rails_associations
       end
 
       def visit_class_node(node)
@@ -67,6 +75,8 @@ module ArchUnit
            !@nesting.empty?
           @inherited_namespaces << @nesting.first
         end
+        lookup = literal_lookup_name(node)
+        record_reference(lookup, node) if lookup
         super
       end
 
@@ -130,9 +140,12 @@ module ArchUnit
       def record_reference(name, node)
         return if @dynamic_scope && !name.start_with?('::')
 
+        location = node.location
         @references << Reference.new(
           name:, nesting: @nesting.dup.freeze, inherited_scope: @nesting.first,
-          line_number: node.location.start_line, end_line: node.location.end_line
+          line_number: location.start_line, end_line: location.end_line,
+          column: Common::Extraction::SourceColumn.of(location),
+          text: ReferenceText.of(location, @comments)
         )
       end
     end

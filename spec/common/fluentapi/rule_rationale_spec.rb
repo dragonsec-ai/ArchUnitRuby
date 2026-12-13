@@ -85,6 +85,22 @@ RSpec.describe 'Rule rationale' do
     expect(rule.rationale).to be_nil
   end
 
+  it 'keeps the reason when a rule is refined after because' do
+    files = ArchUnit.project_files(@root)
+    layers = ArchUnit.project_layers(@root).layer('api').defined_by('app/api/**')
+                     .where_layer('api').may_only_depend_on_layers
+    refined = [
+      files.in_folder('app/api/**').should_not.depend_on_files.in_folder('app/database/**')
+           .because(reason).with_name('*.rb'),
+      files.should_not.depend_on_external_modules.matching('yaml').because(reason).matching('json'),
+      layers.because(reason).layer('database').defined_by('app/database/**')
+            .where_layer('api').may_not_depend_on_layers('database')
+    ]
+
+    expect(refined.map(&:rationale)).to eq([reason] * 3)
+    expect(ArchUnit::Testing.result_for(refined.first).message).to include("Because:  #{reason}")
+  end
+
   it 'rejects blank and non-string reasons' do
     [nil, false, 42, :reason, '', " \t\n "].each do |invalid|
       expect { rule.because(invalid) }.to raise_error(ArgumentError, /non-empty String/)

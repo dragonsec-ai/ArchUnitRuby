@@ -13,7 +13,12 @@ module ArchUnit
     # Trusted executable Ruby configuration. This context is deliberately not a sandbox.
     # @api private
     class Configuration
-      Rule = Data.define(:name, :checkable)
+      # `allow_empty_tests` lets this rule pass when its selection is empty.
+      Rule = Data.define(:name, :checkable, :allow_empty_tests) do
+        def initialize(name:, checkable:, allow_empty_tests: false)
+          super
+        end
+      end
       STARTER = <<~RUBY
         # frozen_string_literal: true
 
@@ -38,11 +43,17 @@ module ArchUnit
         rules.freeze
       end
 
-      def rule(name, &block)
+      # @param allow_empty_tests [Boolean] let this rule pass when its selection is empty, as
+      #   CheckOptions.new(allow_empty_tests: true) does in a test
+      def rule(name, allow_empty_tests: false, &block)
         name = validate_name(name, block)
+        unless [true, false].include?(allow_empty_tests)
+          raise ArgumentError, "Rule '#{name}': allow_empty_tests must be true or false"
+        end
+
         checkable = instance_eval(&block)
         validate_checkable(checkable, name)
-        rules << Rule.new(name: name.freeze, checkable:)
+        rules << Rule.new(name: name.freeze, checkable:, allow_empty_tests:)
       end
 
       def project_files

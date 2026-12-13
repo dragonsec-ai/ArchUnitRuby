@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../../common/extraction/edge'
+require_relative '../../common/filter'
 require_relative '../../common/pattern_matching'
 require_relative '../../common/projection/mapped_edge'
 
@@ -9,11 +10,19 @@ module ArchUnit
     # Projections from file dependencies into architectural slices.
     module Projection
       # Immutable callable mapper that also exposes the selected internal slice names.
+      # `definition` describes a pattern-defined projection for failure messages; labeling
+      # always uses the block.
       class SliceProjection
-        def initialize(&labeler)
+        attr_reader :definition
+
+        def initialize(definition: nil, &labeler)
           raise ArgumentError, 'a slice labeler block is required' unless labeler
+          unless definition.nil? || definition.is_a?(Common::Filter)
+            raise ArgumentError, 'definition must be a Filter or nil'
+          end
 
           @labeler = labeler.freeze
+          @definition = definition
           freeze
         end
 

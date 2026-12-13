@@ -25,13 +25,6 @@ module ArchUnit
         TestViolation.new(message:, details:)
       end
 
-      def empty_class_selection(violation)
-        selectors = violation.scope.reject { |_kind, names| names.empty? }
-        details = selectors.map { |kind, names| "#{kind}: #{identifier_list(names)}" }.join('; ')
-        details = 'The unfiltered scope contained no declared classes.' if details.empty?
-        TestViolation.new(message: 'No classes matched the rule scope', details:)
-      end
-
       def signature_summary(finding)
         signature = finding.expected
         separator = signature.scope == :singleton ? '.' : '#'

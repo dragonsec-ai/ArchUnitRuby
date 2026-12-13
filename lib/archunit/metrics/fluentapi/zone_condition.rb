@@ -2,6 +2,7 @@
 
 require_relative '../../common/fluentapi/checkable'
 require_relative '../assertion/metric_zone'
+require_relative 'metric_rule_description'
 
 module ArchUnit
   module Metrics
@@ -21,6 +22,14 @@ module ArchUnit
           @scope = scope
           @zone = zone
           freeze
+        end
+
+        # @api private
+        def archunit_rule_description
+          zone_name = zone == :pain ? 'pain' : 'uselessness'
+          MetricRuleDescription.for(
+            scope, Extraction::DistanceInfo, "should not be in the zone of #{zone_name}"
+          )
         end
 
         private

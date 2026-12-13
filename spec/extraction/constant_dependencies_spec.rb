@@ -198,6 +198,42 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     )
   end
 
+  it 'resolves literal const_get and constantize lookups at the position they are written' do
+    %w[Store Cache Log Queue Local].each do |name|
+      source("lib/db/#{name.downcase}.rb", "module Db; class #{name}; end; end")
+    end
+    source('lib/api/local.rb', 'module Api; class Local; end; end')
+    source('app/api/request.rb', <<~RUBY)
+      module Api
+        class Request
+          Object.const_get('Db::Store')
+          Db.const_get(:Cache, false)
+            'Db::Log'.safe_constantize
+          ::Kernel.const_get('::Db::Queue')
+          const_get(:Local)
+          self.const_get('Local')
+          Object.const_get(name)
+          Object.const_get('db store')
+          Db.const_get(:Cache, false, :extra)
+          Db.const_get
+          'Db::Log'.constantize(true)
+          'db log'.constantize
+        end
+      end
+    RUBY
+
+    expect(targets).to eq(%w[lib/db/store.rb lib/db/cache.rb lib/db/log.rb lib/db/queue.rb])
+    evidence = dependencies.flat_map(&:evidence)
+    expect(evidence.map { |item| [item.name, item.line_number, item.column, item.text] }).to eq(
+      [
+        ['::Db::Store', 3, 5, "Object.const_get('Db::Store')"],
+        ['Db::Cache', 4, 5, 'Db.const_get(:Cache, false)'],
+        ['::Db::Log', 5, 7, "'Db::Log'.safe_constantize"],
+        ['::Db::Queue', 6, 5, "::Kernel.const_get('::Db::Queue')"]
+      ]
+    )
+  end
+
   it 'shares cached indices across rules and refreshes changed definitions on clear_cache' do
     source('lib/item.rb', 'class Item; end')
     source('app/api/request.rb', 'Item.new')

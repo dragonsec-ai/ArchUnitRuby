@@ -11,7 +11,7 @@ module ArchUnit
 
         def initialize(scope)
           @scope = scope
-          super(filters: [])
+          super(filters: [], subject_kind: :class)
         end
 
         def ==(other)

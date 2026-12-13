@@ -100,6 +100,7 @@ module ArchUnit
 
       def check_rule(rule, options, analysis)
         @current_rule = rule
+        options = options.with(allow_empty_tests: true) if rule.allow_empty_tests
         violations = analysis.for_rule(rule.name) { rule.checkable.check(options) }
         @report.add_rule(rule, violations:, analysis: analysis.for_name(rule.name))
         @evaluations << [rule.name, violations]

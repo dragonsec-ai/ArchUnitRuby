@@ -34,6 +34,18 @@ module ArchUnit
           is_negated
         end
 
+        # Chained targets must all match, so the sentence joins them with "and".
+        # @api private
+        def archunit_rule_description
+          phrases = Common::FluentApi::RulePhrases
+          predicate = is_negated ? 'should not depend on' : 'should only depend on'
+          targets = object_filters.map { |filter| phrases.selector(filter) }.join(' and ')
+          phrases.description(
+            "#{phrases.subject('files', subject_filters)} #{predicate} files #{targets}",
+            [*subject_filters, *object_filters]
+          )
+        end
+
         # Adds another allowed or forbidden basename using OR semantics.
         # @return [DependOnFileCondition]
         def with_name(pattern, except: nil)
@@ -64,7 +76,7 @@ module ArchUnit
         end
 
         def with_filter(filter)
-          self.class.new(builder, object_filters: [*object_filters, filter])
+          with_rationale(self.class.new(builder, object_filters: [*object_filters, filter]))
         end
 
         def perform_check(options)

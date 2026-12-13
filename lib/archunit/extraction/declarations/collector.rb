@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative '../../common/extraction/source_column'
 require_relative '../static_constant_name'
 require_relative 'constant_assignment'
 require_relative 'parameters'
@@ -127,7 +128,8 @@ module ArchUnit
         end
 
         def site(location)
-          Facts::Site.new(file: @file, line: location.start_line, column: location.start_column + 1)
+          Facts::Site.new(file: @file, line: location.start_line,
+                          column: Common::Extraction::SourceColumn.of(location))
         end
       end
       private_constant :Collector

@@ -2,6 +2,7 @@
 
 require 'prism'
 require_relative '../common/extraction/call_site'
+require_relative '../common/extraction/source_column'
 
 module ArchUnit
   module Extraction
@@ -27,7 +28,7 @@ module ArchUnit
         Common::Extraction::CallSite.new(
           file: @file, name: node.name.to_s.freeze,
           receiver: receiver_form(node.receiver), safe_navigation: node.safe_navigation?,
-          line: location.start_line, column: location.start_column + 1
+          line: location.start_line, column: Common::Extraction::SourceColumn.of(location)
         )
       end
 

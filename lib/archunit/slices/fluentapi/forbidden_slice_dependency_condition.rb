@@ -4,6 +4,7 @@ require_relative '../../common/fluentapi/checkable'
 require_relative '../../common/projection/project_edges'
 require_relative '../../extraction/extract_graph'
 require_relative '../assertion/contain_dependency'
+require_relative 'slice_rule_description'
 
 module ArchUnit
   module Slices
@@ -31,19 +32,31 @@ module ArchUnit
           true
         end
 
+        # @api private
+        def archunit_rule_description
+          SliceRuleDescription.for(
+            projection, "should not contain dependency from '#{source_slice}' to '#{target_slice}'"
+          )
+        end
+
         private
 
         def perform_check(options)
           graph = ArchUnit::Extraction.extract_graph(project_locator, options:)
-          empty_test = empty_test_violation(
-            projection.slice_labels(graph), filters: [], negated: true, options:
-          )
+          empty_test = empty_slices(graph, options)
           return empty_test if empty_test
 
           edges = Common::Projection.project_edges(graph, projection)
           Common::Logging::Inspection.projection(edges)
           Assertion.gather_forbidden_slice_dependency_violations(
             edges, source_slice, target_slice
+          )
+        end
+
+        def empty_slices(graph, options)
+          empty_test_violation(
+            projection.slice_labels(graph),
+            filters: SliceRuleDescription.filters(projection), negated: true, options:
           )
         end
 

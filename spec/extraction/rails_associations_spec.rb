@@ -84,6 +84,9 @@ RSpec.describe 'Explicit Rails associations' do
     edge = associations.first
     expect(edge.evidence.map(&:line_number)).to eq([2, 3, 4, 5])
     expect(edge.evidence.map(&:name)).to eq(%w[Account Account Account Account])
+    expect(edge.evidence[2]).to have_attributes(
+      column: 6, text: "has_many :items, -> { where(current: true) }, class_name: 'Account'"
+    )
   end
 
   it 'tries full model-name prefixes, honors root qualification, and falls back across roots' do
@@ -108,7 +111,19 @@ RSpec.describe 'Explicit Rails associations' do
     RUBY
     write('lib/account.rb', "class Account\nend")
     expect(associations.first.evidence.first.to_h).to include(
-      name: 'Account', line_number: 2, end_line: 3, target_line_number: 1
+      name: 'Account', line_number: 2, end_line: 3, target_line_number: 1,
+      column: 3, text: "belongs_to :account,\n  class_name: 'Account'"
+    )
+  end
+
+  it 'leaves comments inside the macro out of its evidence text' do
+    model(<<~RUBY)
+      belongs_to :account, # the owner
+        class_name: 'Account' # see ADR 3
+    RUBY
+    write('lib/account.rb', "class Account\nend")
+    expect(associations.first.evidence.first.to_h).to include(
+      column: 3, text: "belongs_to :account, \n  class_name: 'Account'"
     )
   end
 
