@@ -25,10 +25,12 @@ rule = ArchUnit.project_files.in_folder('app/api/**')
 expect(rule).to pass
 ~~~
 
-The explanation appears once in a failed RSpec, Minitest, or `ArchUnit.assert_passes` assertion.
-It is available as `rule.rationale`. Calling `.because(...)` returns a distinct frozen rule;
+The explanation appears once in a failed RSpec, Minitest, or `ArchUnit.assert_passes` assertion,
+as `Because:` under the `Rule:` line at the top, before the violations. It is available as
+`rule.rationale`. Calling `.because(...)` returns a distinct frozen rule;
 the original rule and direct `check` results are unchanged. Reasons must be non-blank strings.
-Add the explanation after all selectors and modifiers.
+Add the explanation after all selectors and modifiers. (Unreleased: a reason given earlier is kept
+when you refine the rule further; released versions drop it.)
 
 ### Project Location
 
@@ -132,11 +134,22 @@ and `?` matches one non-separator character. Most selectors also accept regular 
 `defined_by_regex` is the explicit regex form for slices, while `in_file` takes one exact path.
 Paths are project-relative and normalized to `/` separators.
 
-A scope matching zero files returns `EmptyTestViolation`; it does not silently pass. Opt out only
-when an empty result is genuinely valid:
+A scope matching zero files returns `EmptyTestViolation`; it does not silently pass. The failure
+reads `Empty test: no file matches 'app/servcies/**' (the files this rule checks), so it checks
+nothing.` and explains the opt-out. For a layer defined by several patterns, the failure joins them
+with "or", since matching one is enough. Opt out only when an empty result is genuinely valid:
 
 ~~~ ruby
 rule.check(ArchUnit::CheckOptions.new(allow_empty_tests: true))
+~~~
+
+A CLI configuration cannot pass `CheckOptions`; there, opt out per rule (unreleased), which the
+CLI's empty-test message also shows:
+
+~~~ ruby
+rule('Services exist', allow_empty_tests: true) do
+  project_files.in_folder('app/services/**').should.have_no_cycles
+end
 ~~~
 
 <a id="recipes"></a>
@@ -384,9 +397,23 @@ puts ArchUnit.format_violations(violations, color: true)  # Force ANSI colors
 puts ArchUnit.format_violations(violations, color: false) # Plain CI/file output
 ~~~
 
-Failure headings are bold red, violation headings yellow, and successful results green. Reports
-include dependency, file, or metric evidence. Automatic color detection respects `NO_COLOR`,
-`TERM=dumb`, and non-terminal output. Log files remain plain text for searching and CI artifacts.
+A failed assertion starts with the rule: `Rule:` states it in one sentence with your patterns as
+written (the wording is not API and may change), `Because:` repeats the `because` reason, and
+`Compiled:` shows the regular expression each glob became. Numbered violations follow; a file or
+external module dependency violation says whether the target is forbidden or outside the allowlist.
+Dependency and cycle violations list every reference as
+`path:line:column -> target   source as written`; layer and slice violations group these lines
+under the `from -> to` edge they break. Metric, naming, and custom violations name the file. Unless
+every violation is an empty test, the message ends with one note: architecture rules record
+deliberate design decisions, so the usual fix is to change the code. `format_violations` knows no
+rule, so it prints the violations and the note only.
+This layout and the `FORCE_COLOR` handling below are unreleased.
+
+Failure headings are bold red, violation headings yellow, header labels and compiled patterns dim,
+and successful results green. Automatic color detection turns colors off for a non-empty
+`NO_COLOR`; otherwise `FORCE_COLOR` turns them on (`FORCE_COLOR=0` or `false` turns them off);
+otherwise `TERM=dumb` and non-terminal output turn them off. Log files remain plain text for
+searching and CI artifacts.
 
 <a id="analysis"></a>
 
@@ -432,9 +459,10 @@ Inference follows assignment order within straight-line lexical scopes. Reassign
 value; aliases, mutation, unknown calls receiving the value, reflection, and unsupported control
 flow invalidate it. Values are not carried across branches, loops, exception handlers, or captured
 blocks. Once a closure or reflective binding can access an enclosing scope, local inference remains
-disabled for that scope. Independent literal assignments inside a method or block can still resolve. Runtime values
-such as `ENV.fetch('PLUGIN_PATH')`, interpolation, and method results remain unresolved. No source,
-Gemfile, gemspec, initializer, or `const_missing` hook is executed.
+disabled for that scope. Independent literal assignments inside a method or block can still resolve.
+Runtime values such as `ENV.fetch('PLUGIN_PATH')`, method results, and interpolation of anything but
+the operands below remain unresolved. No source, Gemfile, gemspec, initializer, or `const_missing`
+hook is executed.
 
 A bounded AST whitelist also recognizes file-relative construction, including the pattern used by
 RestClient:
@@ -442,21 +470,30 @@ RestClient:
 ~~~ ruby
 require File.dirname(__FILE__) + '/restclient/version'
 require File.expand_path('../db/store', __dir__)
+require File.join(__dir__, '../db/store')
+require "#{__dir__}/../db/store"
 path = __dir__ + '/../db/store.rb'
 load path, true
 ~~~
 
 Supported operands are string literals, `__FILE__`, zero-argument implicit `__dir__`, and nested
-whitelisted expressions. String `+` concatenates two such operands. `File`/`::File.dirname` accepts
+whitelisted expressions. String `+` concatenates two such operands, `File`/`::File.join` joins
+any number of them, and a double-quoted string may interpolate them. `File`/`::File.dirname` accepts
 one absolute operand; `File`/`::File.expand_path` accepts an absolute operand or a path with an
-explicit absolute base. CWD/drive-relative expansion, `~` expansion, interpolation, `File.join`,
-`Pathname`, local variables *inside* these expressions, and arbitrary methods remain unresolved.
+explicit absolute base. CWD/drive-relative expansion, `~` expansion, `Pathname`, local variables
+*inside* these expressions, and arbitrary methods remain unresolved.
 An entire computed result can be assigned to a local and used under the same safety rules above.
 Folding is bounded to 12 nested levels and 16 KiB strings.
 
 These intrinsics assume ordinary Ruby core semantics. Source-local `File`/`String` shadowing or
 reopening, `__dir__` overrides, refinements, and reflective mutation disable the affected inference
-conservatively across that source file. Arbitrary cross-file core monkey-patches are not modeled.
+conservatively across that source file. A literal dispatch such as
+`Kernel.send(:require, 'db/store')`, `public_send` or `__send__` of `:require`, `:require_relative`
+or `:load` counts as the direct call; because `send` is reflection, only literal paths resolve in a
+file that uses it. A `public_send` without a receiver is not counted: these Kernel methods are
+private, so it raises `NoMethodError`. A path with bytes that are invalid in its encoding stays
+unresolved. `File.join`, interpolation, and literal dispatch are unreleased. Arbitrary
+cross-file core monkey-patches are not modeled.
 Existing exclusions, canonical target matching and symlink boundaries still apply. See Ruby's
 [path expansion](https://docs.ruby-lang.org/en/3.3/File.html#method-c-expand_path) and
 [`__dir__`](https://docs.ruby-lang.org/en/3.3/Kernel.html#method-i-__dir__) semantics.
@@ -592,7 +629,11 @@ dynamic definitions are omitted, never assigned to an arbitrary file. `Alias = O
 `Alias::Child` is not followed. Inherited constant members and singleton-class lexical lookup are
 not modeled. Unqualified root fallback is conservatively suppressed in scopes with an explicit
 superclass, mixins, or dynamic constant operations. Use explicit `::Namespace::Constant` references
-or import rules where those limits matter. Static analysis does not establish runtime load order
+or import rules where those limits matter. A lookup that names its constant literally also counts:
+`Object.const_get('Db::Store')` (or `Module`/`Kernel`, or a leading `::`), `Db.const_get(:Store)`,
+and `'Db::Store'.constantize` or `safe_constantize` (unreleased). Computed names, and receiverless
+or `self` lookups whose meaning depends on the runtime receiver, stay invisible. Static analysis
+does not establish runtime load order
 or whether a conditional use executes. Qualified declaration owners are stabilized before lookup;
 if they do not stabilize within eight index passes, the project contributes imports only and its
 constant uses are counted as unresolved.
@@ -602,9 +643,12 @@ Its `import_kinds`
 includes `:constant_reference`; `edge.evidence` and JSON graph exports retain the referenced name,
 source span, and definition line for constant uses. Import evidence retains its call span. CSV,
 HTML, and diagram reports use the same merged graph; CSV/HTML distinguish dependency kinds.
-`# archunit: ignore` continues to suppress imports only, not constant references. Import-only mode
-leaves `edge.evidence` empty for compatibility with existing edge-value comparisons;
-`ArchUnit::Extraction.extract_imports` retains call locations in both modes.
+`# archunit: ignore` continues to suppress imports only, not constant references. Unreleased:
+import evidence is recorded in both modes, and every evidence value also carries the one-based
+character `column` (as editors count; a byte order mark does not count) and the reference `text` as
+written, without comments, which failure messages print. Released versions leave
+`edge.evidence` empty in import-only mode, so compare edges by `source`, `target`, and
+`import_kinds` rather than whole values.
 
 For diagnostics, pass an `ArchUnit::Extraction::ExtractionProfile` to
 `ArchUnit::Extraction.extract_graph(root, options: options, profile: profile)`. Its counters include
@@ -671,14 +715,19 @@ rule 'API stays out of storage' do
 end
 ~~~
 
+`rule(name, allow_empty_tests: true)` lets that one rule select nothing (unreleased); every other
+rule still fails on an empty selection.
+
 Configuration helpers `project_files` / `files`, `project_layers` / `layers`, `project_slices`, and
 `metrics` default to `--project DIRECTORY` (the working directory otherwise). `--config FILE` selects
 a configuration relative to the invocation directory; the default is `PROJECT/.archunit.rb`.
 `init` refuses to overwrite an existing destination, including directories and dangling symlinks.
 
-`check` returns exit **0** when every rule passes, **1** for architecture violations (including empty
-selections), and **2** for argument, configuration, or analysis errors. Text uses the existing
-violation wording. `--format json` returns a schema-versioned document with per-rule names, rationales,
+`check` returns exit **0** when every rule passes, **1** for architecture violations (including
+empty selections), and **2** for argument, configuration, or analysis errors. Text output uses the
+wording of test failures: each rule's `Rule:` and `Because:` lines, then for a rule with violations
+its `Compiled:` lines and numbered violations, and once after all rules of a failed run the closing
+note. `--format json` returns a schema-versioned document with per-rule names, rationales,
 violations, summary counts, and structured parse diagnostics for malformed source. `explain` lists
 configured rules and settings without checking them: `configured` / `not_checked` is not a passing
 architecture result. It is not yet a semantic dependency trace or focused-path report.
@@ -721,6 +770,13 @@ clean `passed` result. Raw violations stay visible, with separate accepted/new/s
 `check` never rewrites debt. Explicitly regenerate with `baseline --output ... --force` only after
 reviewing changes; recording debt is not proof that the architecture passes.
 
+Cycle entries are the reported cycle paths, so they depend on `--cycle-reporting`. Unreleased: its
+default changes from `exhaustive` to `shortest`. A shortest cycle is also an exhaustive one, so a
+baseline written by an earlier version still accepts every reported cycle, but its other cycle
+entries become stale and fail the check. Regenerate the baseline after reviewing it, or pass
+`--cycle-reporting exhaustive` to both commands. On a large tangle, the exhaustive list can exceed
+the 10,000-entry baseline limit.
+
 Versioned fingerprints use rule names, structured violation data and analysis scope/settings, not
 message prose, line numbers or absolute checkout paths. Line edits/relocation preserve identities;
 changed rule names, policies or analysis modes can invalidate them. Duplicate occurrences match
@@ -757,7 +813,8 @@ expect(rule).to pass
 Dependencies within a layer are allowed; the innermost layer may not depend on another mapped layer.
 Unmapped files and external modules are not constrained by this folder policy; source discovery is
 not narrowed. Add file/layer/cycle rules for additional boundaries. Missing policy layers fail by
-default; override patterns or consciously use `CheckOptions.new(allow_empty_tests: true)` if intended.
+default; override patterns or consciously use `CheckOptions.new(allow_empty_tests: true)` (in a CLI
+configuration `rule(..., allow_empty_tests: true)`) if intended.
 Overlapping observed membership raises UserError instead of choosing a layer silently. All source
 patterns can be overridden with `PresetOptions.folders` (String or Array of source globs per layer).
 Unknown/duplicate keys and empty patterns are errors. For arbitrary policies use `project_layers`.
@@ -881,11 +938,14 @@ records the decision and probes. Graph queries are available, but semantic CLI t
 PlantUML support is a small component-diagram subset. `.archignore` does not support negation or
 nested ignore files. Dense graphs can have exponentially many cycles despite iterative traversal.
 
-For file cycle rules, `bundle exec archunit check --cycle-reporting witness` or
-`ArchUnit::CheckOptions.new(cycle_reporting: :witness)` shows one concrete cycle per cyclic group.
-The whole selected graph is checked; a shorter report cannot turn a cycle into a pass. Self-edges,
-external imports and dependencies outside the file selection are treated as in the default mode.
-Use the default exhaustive mode for path-based baselines and when you need every cycle path.
+File cycle rules report, by default, the shortest cycle through each file that is on a cycle
+(unreleased; `--cycle-reporting shortest`, `CheckOptions.new(cycle_reporting: :shortest)`). Every
+such file appears, and the report has at most one cycle per file, however many cycles the graph has.
+`--cycle-reporting exhaustive` or `cycle_reporting: :exhaustive` lists every cycle path, as released
+versions do by default; use it when you need every path, or for baselines written in that mode.
+`--cycle-reporting witness` or `cycle_reporting: :witness` shows one concrete cycle per cyclic
+group. The whole selected graph is checked in every mode; a shorter report cannot turn a cycle into
+a pass. Self-edges, external imports and dependencies outside the file selection are treated alike.
 No-target-execution is not an OS sandbox against a hostile, concurrently changing filesystem.
 
 For reproducible Linux/Windows timing, startup, memory and changed-source evidence, see the

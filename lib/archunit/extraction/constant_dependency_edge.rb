@@ -11,7 +11,8 @@ module ArchUnit
 
         evidence = Common::Extraction::DependencyEvidence.new(
           source:, kind:, name: reference.name, line_number: reference.line_number,
-          end_line: reference.end_line, target_line_number: location.line_number
+          end_line: reference.end_line, target_line_number: location.line_number,
+          column: reference.column, text: reference.text
         )
         Common::Extraction::Edge.new(
           source:, target: location.source, external: false,

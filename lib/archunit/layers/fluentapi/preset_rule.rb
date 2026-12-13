@@ -23,6 +23,12 @@ module ArchUnit
           freeze
         end
 
+        # @api private
+        def archunit_rule_description
+          description = architecture.archunit_rule_description
+          description&.with(sentence: "#{name} architecture preset: #{description.sentence}")
+        end
+
         private
 
         def perform_check(options)

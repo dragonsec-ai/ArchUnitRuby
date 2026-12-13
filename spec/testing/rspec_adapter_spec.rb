@@ -32,7 +32,7 @@ RSpec.describe ArchUnit::Testing::RSpecAdapter do
   it 'reports positive failures through the shared result factory' do
     expect { expect(failing_rule).to pass }.to raise_error(
       RSpec::Expectations::ExpectationNotMetError,
-      /Found 1 architecture violation.*No files matched/m
+      /Found 1 architecture violation.*Empty test: this rule found no files/m
     )
   end
 

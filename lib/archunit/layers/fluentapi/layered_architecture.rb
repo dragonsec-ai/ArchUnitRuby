@@ -10,6 +10,7 @@ require_relative '../assertion/layer_definition'
 require_relative '../assertion/layer_dependencies'
 require_relative 'layer_definition_builder'
 require_relative 'layer_dependency_rule_builder'
+require_relative 'layered_architecture_description'
 require_relative 'layered_architecture_values'
 
 module ArchUnit
@@ -18,6 +19,7 @@ module ArchUnit
       # Immutable, executable named-layer dependency policy.
       class LayeredArchitecture
         include Common::FluentApi::Checkable
+        include LayeredArchitectureDescription
         include LayeredArchitectureValues
 
         attr_reader :project_locator, :layer_definitions,
@@ -90,7 +92,8 @@ module ArchUnit
             definition = layer_definition(name)
             next if nodes.any? { |node| definition.matches?(node.label) }
 
-            Common::Assertion::EmptyTestViolation.new(filters: definition.filters)
+            Common::Assertion::EmptyTestViolation.new(filters: definition.filters,
+                                                      alternatives: true)
           end
         end
 
@@ -99,12 +102,13 @@ module ArchUnit
         end
 
         def copy(overrides = {})
-          self.class.new(
+          rule = self.class.new(
             project_locator: overrides.fetch(:project_locator, project_locator),
             layer_definitions: overrides.fetch(:layer_definitions, layer_definitions),
             allowed_dependencies: overrides.fetch(:allowed_dependencies, allowed_dependencies),
             forbidden_dependencies: overrides.fetch(:forbidden_dependencies, forbidden_dependencies)
           )
+          with_rationale(rule)
         end
 
         def replace_definition(old_definition, new_definition)

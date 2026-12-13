@@ -23,6 +23,30 @@ RSpec.describe ArchUnit::Testing::ColorUtils do
     ).to be(false)
   end
 
+  it 'lets FORCE_COLOR turn colour on or off, while a non-empty NO_COLOR still wins' do
+    supported = lambda do |environment, tty: false|
+      described_class.supported?(output: output(tty), environment:)
+    end
+
+    expect(supported.call({ 'FORCE_COLOR' => '1' })).to be(true)
+    expect(supported.call({ 'FORCE_COLOR' => '' })).to be(true)
+    expect(supported.call({ 'FORCE_COLOR' => '1', 'TERM' => 'dumb' })).to be(true)
+    expect(supported.call({ 'FORCE_COLOR' => '1', 'NO_COLOR' => '' })).to be(true)
+    expect(supported.call({ 'FORCE_COLOR' => '1', 'NO_COLOR' => '1' })).to be(false)
+    expect(supported.call({ 'FORCE_COLOR' => '0' }, tty: true)).to be(false)
+    expect(supported.call({ 'FORCE_COLOR' => ' False ' }, tty: true)).to be(false)
+    expect(supported.call({ 'NO_COLOR' => '' }, tty: true)).to be(true)
+  end
+
+  it 'never fails on an environment value that is invalid in its encoding' do
+    supported = lambda do |name, tty:|
+      described_class.supported?(output: output(tty), environment: { name => "\xFF" })
+    end
+
+    expect(supported.call('FORCE_COLOR', tty: false)).to be(true)
+    expect(supported.call('NO_COLOR', tty: true)).to be(false)
+  end
+
   it 'wraps every supported style with ANSI escapes when enabled' do
     methods = %i[red green yellow blue magenta cyan bold dim]
 

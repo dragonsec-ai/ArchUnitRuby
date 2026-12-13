@@ -30,6 +30,20 @@ RSpec.describe ArchUnit::DependencyEvidence do
     expect { evidence(target_line_number: 0) }.to raise_error(ArgumentError, /source line numbers/)
   end
 
+  it 'locates the reference by column and source text when known' do
+    text = +"require 'store'"
+    value = evidence(column: 5, text:)
+    text.replace('changed')
+
+    expect(value).to have_attributes(column: 5, text: "require 'store'")
+    expect(value.text).to be_frozen
+    expect(evidence).to have_attributes(column: nil, text: nil)
+    [0, -1, '5'].each do |column|
+      expect { evidence(column:) }.to raise_error(ArgumentError, /positive column/)
+    end
+    expect { evidence(text: :store) }.to raise_error(ArgumentError, /String source text/)
+  end
+
   it 'requires typed evidence on raw and report edges' do
     expect do
       ArchUnit::Edge.new(source: 'a.rb', target: 'b.rb', external: false, evidence: ['untyped'])

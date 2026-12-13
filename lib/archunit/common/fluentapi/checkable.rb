@@ -5,6 +5,7 @@ require_relative '../assertion/empty_test_violation'
 require_relative '../logging/check_logger'
 require_relative '../logging/inspection'
 require_relative 'check_options'
+require_relative 'rule_phrases'
 
 module ArchUnit
   module Common
@@ -29,6 +30,15 @@ module ArchUnit
           copy.freeze
         end
 
+        # The sentence and compiled globs printed above this rule's violations, or nil for a
+        # Checkable that does not describe itself. Not public API; the wording can change. The
+        # prefixed name keeps it apart from methods of custom Checkables.
+        # @api private
+        # @return [RuleDescription, nil]
+        def archunit_rule_description
+          nil
+        end
+
         # Executes the rule and returns every architecture disagreement as structured data.
         # @param options [CheckOptions, nil]
         # @return [Array<ArchUnit::Violation>]
@@ -46,6 +56,11 @@ module ArchUnit
 
         def perform_check(_options)
           raise NotImplementedError, "#{self.class} must implement #perform_check"
+        end
+
+        # A rule built from this one by further chaining keeps its reason.
+        def with_rationale(rule)
+          rationale ? rule.because(rationale) : rule
         end
 
         def execute_check(options, logger, check_name)
@@ -71,7 +86,7 @@ module ArchUnit
           end
         end
 
-        def empty_test_violation(selected_items, filters:, negated:, options:)
+        def empty_test_violation(selected_items, filters:, negated:, options:, subject_kind: :file)
           unless selected_items.respond_to?(:empty?)
             raise ArgumentError, 'selected_items must respond to empty?'
           end
@@ -80,7 +95,7 @@ module ArchUnit
           end
           return if !selected_items.empty? || options.allow_empty_tests?
 
-          [Assertion::EmptyTestViolation.new(filters:, is_negated: negated)]
+          [Assertion::EmptyTestViolation.new(filters:, is_negated: negated, subject_kind:)]
         end
 
         def validate_violations(violations)

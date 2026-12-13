@@ -61,7 +61,8 @@ module ArchUnit
 
       def collect(namespace_names: nil)
         @analyses.to_h do |source, result|
-          visitor = ConstantVisitor.new(namespace_names:, rails_associations: @rails_associations)
+          visitor = ConstantVisitor.new(namespace_names:, rails_associations: @rails_associations,
+                                        comments: result.comments)
           visitor.visit(result.value)
           [source, visitor]
         end

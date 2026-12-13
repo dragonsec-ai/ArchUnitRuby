@@ -2,6 +2,7 @@
 
 require_relative 'technical_error'
 require_relative '../common/extraction/parse_diagnostic'
+require_relative '../common/extraction/source_column'
 
 module ArchUnit
   # An included source could not be analyzed; never an ordinary architecture violation.
@@ -16,7 +17,7 @@ module ArchUnit
       diagnostics = result.errors.map do |error|
         Common::Extraction::ParseDiagnostic.new(
           path: path.to_s, line: error.location.start_line,
-          column: error.location.start_column + 1, message: error.message
+          column: Common::Extraction::SourceColumn.of(error.location), message: error.message
         )
       end
       raise SourceParseError, diagnostics

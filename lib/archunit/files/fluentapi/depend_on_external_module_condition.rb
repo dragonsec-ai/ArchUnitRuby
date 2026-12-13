@@ -34,11 +34,23 @@ module ArchUnit
           is_negated
         end
 
+        # @api private
+        def archunit_rule_description
+          phrases = Common::FluentApi::RulePhrases
+          predicate = is_negated ? 'should not depend on' : 'should only depend on'
+          modules = phrases.list(module_filters.map { |filter| phrases.written(filter) }, 'or')
+          phrases.description(
+            "#{phrases.subject('files', subject_filters)} #{predicate} external modules " \
+            "matching #{modules}",
+            [*subject_filters, *module_filters]
+          )
+        end
+
         # Adds another external module pattern using OR semantics.
         # @return [DependOnExternalModuleCondition]
         def matching(module_name, except: nil)
           filter = Common::RegexFactory.path_matcher(module_name, except:)
-          self.class.new(builder, module_filters: [*module_filters, filter])
+          with_rationale(self.class.new(builder, module_filters: [*module_filters, filter]))
         end
 
         private

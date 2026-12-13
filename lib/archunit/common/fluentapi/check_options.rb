@@ -29,11 +29,12 @@ module ArchUnit
         # @param rails_imports [Boolean] opt into static Rails require_dependency syntax
         # @param rails_associations [Boolean] opt into explicit Rails association class names
         # @param source_exclusions [Array<String>] additional project-relative source globs
-        # @param cycle_reporting [Symbol] :exhaustive or one :witness per cyclic component
+        # @param cycle_reporting [Symbol] :shortest cycle through each file on a cycle, every
+        #   cycle path (:exhaustive), or one :witness per cyclic component
         def initialize( # rubocop:disable Metrics/ParameterLists
           allow_empty_tests: false, logging: nil, clear_cache: false, load_paths: [],
           dependency_analysis: :imports, rails_imports: false, source_exclusions: [],
-          rails_associations: false, cycle_reporting: :exhaustive
+          rails_associations: false, cycle_reporting: :shortest
         )
           validate_boolean(allow_empty_tests, :allow_empty_tests)
           validate_logging(logging)
@@ -74,9 +75,9 @@ module ArchUnit
           unless %i[imports imports_and_constants].include?(dependency_analysis)
             raise ArgumentError, 'dependency_analysis must be :imports or :imports_and_constants'
           end
-          return if %i[exhaustive witness].include?(cycle_reporting)
+          return if %i[shortest exhaustive witness].include?(cycle_reporting)
 
-          raise ArgumentError, 'cycle_reporting must be :exhaustive or :witness'
+          raise ArgumentError, 'cycle_reporting must be :shortest, :exhaustive or :witness'
         end
 
         def validate_rails_options(imports, associations)

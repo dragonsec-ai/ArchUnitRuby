@@ -112,11 +112,21 @@ Add this line to `app/api/request.rb` and rerun the test:
 require_relative '../database/store'
 ~~~
 
-The test fails with concrete file evidence:
+The test fails. The message (unreleased layout) states the rule and your reason, then where the
+forbidden import is written (`path:line:column -> target   source`):
 
 ~~~text
-File dependency violation
-File 'app/api/request.rb' depends on forbidden file 'app/database/store.rb'.
+Found 1 architecture violation:
+
+  Rule:     files in folder 'app/api/**' should not depend on files in folder 'app/database/**'
+  Because:  Keep persistence behind the service boundary
+  Compiled: 'app/api/**' = /\Aapp\/api(?:\/.*)?\z/
+            'app/database/**' = /\Aapp\/database(?:\/.*)?\z/
+
+  1. File dependency violation (forbidden file)
+     app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
+
+Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
 ~~~
 
 Remove that dependency in this small fixture to return to green. In an application, refactor
@@ -124,6 +134,25 @@ the interaction through your intended service boundary instead of merely suppres
 In a long-lived process, clear the graph cache after source edits; separate RSpec runs start fresh.
 
 [Complete workflows](GUIDE.md)
+
+<a id="coding-agents"></a>
+
+## Architecture tests and coding agents
+
+When a coding agent breaks a rule, the failing test tells it which rule, why the rule exists, and
+exactly where the offending code is. The reason you give with `because` is printed with every
+failure, so write down why the boundary exists. So that agents know the rules before they write
+code, add a note like this to your project's `AGENTS.md` (or `CLAUDE.md`, …):
+
+~~~markdown
+## Architecture rules
+
+- Architecture tests (ArchUnitRuby) in `spec/architecture_spec.rb` record deliberate design
+  decisions, such as which folders may depend on which. They run with the normal test suite
+  (`bundle exec rspec`; with Minitest, `bundle exec rake test`).
+- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task
+  includes that.
+~~~
 
 <a id="demo"></a>
 
@@ -143,7 +172,7 @@ See ArchUnitRuby in action in the same screencast featured on the
 | Capability | Public entry point | Details |
 | --- | --- | --- |
 | File boundaries, external modules, naming, locations, custom predicates | `project_files` | [File rules](API.md#file-rules) |
-| Directed dependency cycles, with compact witnesses in 1.2 | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
+| Directed dependency cycles: the shortest cycle through each file (unreleased), every cycle, or compact witnesses (1.2) | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
 | Restrict calls by name in selected files | `should_not.contain_calls_named` — **1.2+** | [Named-call rules](API.md#named-method-calls) |
 | Select declared classes and require specific method signatures | `project_classes` — **1.2+** | [Class and method rules](API.md#class-declarations) |
 | Named-layer allowlists and blocklists | `project_layers` | [Layer rules](API.md#layer-rules) |

@@ -134,7 +134,8 @@ RSpec.describe 'Declared method rules' do
     allow_empty = ArchUnit::CheckOptions.new(allow_empty_tests: true)
     expect(empty.check.first).to be_a(ArchUnit::EmptyTestViolation)
     expect(ArchUnit::EmptyTestViolation.new(filters: [])).not_to eq(empty.check.first)
-    expect(ArchUnit.format_violations(empty.check)).to include('No classes matched')
+    expect(ArchUnit.format_violations(empty.check))
+      .to include("Empty test: no class matches constant 'Commands::Other'")
     expect(empty.check(allow_empty)).to be_empty
     unknown = scope.descendants_of('Missing').should.declare_method(contract)
     result = unknown.check(allow_empty).first

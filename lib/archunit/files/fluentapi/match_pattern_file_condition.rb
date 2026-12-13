@@ -13,6 +13,11 @@ module ArchUnit
       class MatchPatternFileCondition
         include Common::FluentApi::Checkable
 
+        PREDICATES = {
+          filename: 'have name', path_without_filename: 'be in folder', path: 'be in path'
+        }.freeze
+        private_constant :PREDICATES
+
         attr_reader :project_locator, :filters, :check_filter, :is_negated
 
         def initialize(mood, check_filter:)
@@ -27,6 +32,17 @@ module ArchUnit
 
         def negated?
           is_negated
+        end
+
+        # @api private
+        def archunit_rule_description
+          phrases = Common::FluentApi::RulePhrases
+          predicate = PREDICATES.fetch(check_filter.target, 'match')
+          phrases.description(
+            "#{phrases.subject('files', filters)} #{is_negated ? 'should not' : 'should'} " \
+            "#{predicate} #{phrases.written(check_filter)}",
+            [*filters, check_filter]
+          )
         end
 
         private

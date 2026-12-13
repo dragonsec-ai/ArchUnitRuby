@@ -28,7 +28,11 @@ module ArchUnit
       end
 
       violations = rule.check(options)
-      ResultFactory.from_violations(violations, expected_to_pass:, rationale: rule.rationale)
+      ResultFactory.from_violations(
+        violations,
+        expected_to_pass:, rationale: rule.rationale,
+        description: Common::FluentApi::RuleDescription.of(rule)
+      )
     end
   end
 

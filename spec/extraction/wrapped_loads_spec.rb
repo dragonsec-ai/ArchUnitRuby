@@ -147,11 +147,10 @@ RSpec.describe 'wrapped load dependency analysis' do
       expect(violations.length).to eq(1)
       edge = violations.first.dependency.cumulated_edges.first
       expect(edge.import_kinds).to eq([:load])
-      if mode == :imports_and_constants
-        expect(edge.evidence).to contain_exactly(have_attributes(kind: :load, line_number: 1))
-      else
-        expect(edge.evidence).to be_empty
-      end
+      expect(edge.evidence).to contain_exactly(
+        have_attributes(kind: :load, line_number: 1, column: 1,
+                        text: "load 'app/db/store.rb', true")
+      )
       positive = ArchUnit.project_files(@root).in_path('app/api/**')
                          .should.depend_on_files.in_path('app/db/**')
       ArchUnit.assert_passes(positive, options)

@@ -45,7 +45,7 @@ RSpec.describe ArchUnit::Testing::MinitestAdapter do
 
     expect { assertion_context.assert_passes(rule_class.new([violation])) }.to raise_error(
       Minitest::Assertion,
-      /Found 1 architecture violation.*No files matched/m
+      /Found 1 architecture violation.*Empty test: this rule found no files/m
     )
   end
 

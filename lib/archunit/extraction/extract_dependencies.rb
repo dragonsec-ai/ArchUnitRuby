@@ -75,9 +75,7 @@ module ArchUnit
     def classify_imports(source, imports, context)
       ExtractionProfile.measure(context.profile, :edge_classification) do
         imports.map do |import|
-          dependency_edge(
-            source, import, context.targets, include_evidence: context.include_evidence
-          )
+          dependency_edge(source, import, context.targets)
         end
       end
     end
@@ -95,7 +93,7 @@ module ArchUnit
     end
     private_class_method :internal_target_index
 
-    def dependency_edge(source, import, internal_targets, include_evidence:)
+    def dependency_edge(source, import, internal_targets)
       target = import.resolved_path && internal_targets[canonical_path(import.resolved_path)]
 
       Common::Extraction::Edge.new(
@@ -103,7 +101,7 @@ module ArchUnit
         target: target || import.module_name,
         external: target.nil?,
         import_kinds: [import.import_kind],
-        evidence: include_evidence ? [import_evidence(source, import)] : []
+        evidence: [import_evidence(source, import)]
       )
     end
     private_class_method :dependency_edge
@@ -111,7 +109,8 @@ module ArchUnit
     def import_evidence(source, import)
       Common::Extraction::DependencyEvidence.new(
         source:, kind: import.import_kind, name: import.module_name,
-        line_number: import.line_number, end_line: import.end_line
+        line_number: import.line_number, end_line: import.end_line,
+        column: import.column, text: import.text
       )
     end
     private_class_method :import_evidence

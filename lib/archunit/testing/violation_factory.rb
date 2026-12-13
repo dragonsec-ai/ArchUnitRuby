@@ -14,6 +14,9 @@ require_relative '../metrics/assertion/metric_predicate'
 require_relative '../metrics/assertion/metric_threshold'
 require_relative '../metrics/assertion/metric_zone'
 require_relative '../slices/assertion/slice_dependency_violation'
+require_relative '../common/fluentapi/rule_phrases'
+require_relative 'dependency_location_formatter'
+require_relative 'empty_test_formatter'
 require_relative 'layer_violation_formatter'
 require_relative 'metric_violation_formatter'
 require_relative 'method_signature_formatter'
@@ -26,6 +29,8 @@ module ArchUnit
   module Testing
     # The sole mapping from structured violation data to human-readable prose.
     class ViolationFactory
+      extend DependencyLocationFormatter
+      extend EmptyTestFormatter
       extend LayerViolationFormatter
       extend MetricViolationFormatter
       extend MethodSignatureFormatter
@@ -45,26 +50,19 @@ module ArchUnit
       ).merge(MetricViolationFormatter::FORMATTERS).freeze
 
       class << self
-        def from_violation(violation)
+        # @param cli_rule [String, nil] internal, for the CLI: the name of the configuration
+        #   rule, so that an empty test also names the switch the configuration can set
+        def from_violation(violation, cli_rule: nil)
           unless violation.is_a?(Common::Assertion::Violation)
             raise ArgumentError, 'violation must be a Violation'
           end
 
           formatter = FORMATTERS.find { |type, _method| violation.is_a?(type) }&.last
-          formatter ? send(formatter, violation) : generic(violation)
+          formatted = formatter ? send(formatter, violation) : generic(violation)
+          cli_rule ? with_cli_switch(formatted, violation, cli_rule) : formatted
         end
 
         private
-
-        def empty_test(violation)
-          selectors = violation.filters.map { |filter| describe_filter(filter) }
-          details = if selectors.empty?
-                      'The unfiltered rule scope contained no files.'
-                    else
-                      "No files matched: #{selectors.join(' AND ')}."
-                    end
-          TestViolation.new(message: 'No files matched the rule scope', details:)
-        end
 
         def file_pattern(violation)
           relationship = violation.negated? ? 'matches forbidden' : 'does not match required'
@@ -76,36 +74,27 @@ module ArchUnit
         end
 
         def file_dependency(violation)
-          edge = violation.dependency
-          relationship = if violation.negated?
-                           'depends on forbidden file'
-                         else
-                           'depends on file outside the allowed target set'
-                         end
+          kind = violation.negated? ? 'forbidden file' : 'file outside the allowlist'
           TestViolation.new(
-            message: 'File dependency violation',
-            details: "File '#{edge.source_label}' #{relationship} '#{edge.target_label}'."
+            message: "File dependency violation (#{kind})",
+            details: location_lines(violation.dependency).join("\n")
           )
         end
 
         def external_module_dependency(violation)
-          edge = violation.dependency
-          relationship = if violation.negated?
-                           'depends on forbidden external module'
-                         else
-                           'depends on external module outside the allowlist'
-                         end
+          kind = violation.negated? ? 'forbidden module' : 'module outside the allowlist'
           TestViolation.new(
-            message: 'External module dependency violation',
-            details: "File '#{edge.source_label}' #{relationship} '#{edge.target_label}'."
+            message: "External module dependency violation (#{kind})",
+            details: location_lines(violation.dependency).join("\n")
           )
         end
 
+        # One line per reference along the closed path; changing any one breaks this cycle.
         def cycle(violation)
-          label = violation.witness? ? 'Cycle witness (not exhaustive)' : 'Cycle'
+          message = 'Circular dependency detected'
+          message += ' (witness, not exhaustive)' if violation.witness?
           TestViolation.new(
-            message: 'Circular dependency detected',
-            details: "#{label}: #{violation.path.join(' -> ')}."
+            message:, details: violation.cycle.flat_map { |edge| location_lines(edge) }.join("\n")
           )
         end
 
@@ -121,9 +110,30 @@ module ArchUnit
           )
         end
 
+        # Any other Violation: its kind plus its own message or simple fields, never object ids.
         def generic(violation)
-          details = "Unformatted violation type: #{violation.class.name}."
-          TestViolation.new(message: 'Architecture violation', details:)
+          kind = violation.class.name || 'anonymous Violation subclass'
+          TestViolation.new(message: "Architecture violation (#{kind})",
+                            details: generic_details(violation))
+        end
+
+        def generic_details(violation)
+          own = violation.message if violation.respond_to?(:message)
+          return own if own.is_a?(String) && !own.strip.empty?
+
+          fields = violation.instance_variables.filter_map do |name|
+            value = violation.instance_variable_get(name)
+            "#{name.to_s.delete_prefix('@')}: #{value.inspect}" if simple_value?(value)
+          end
+          fields.empty? ? 'It has no printable fields.' : fields.join(', ')
+        end
+
+        def simple_value?(value)
+          case value
+          when String, Symbol, Numeric, true, false, nil then true
+          when Array then value.all? { |item| simple_value?(item) }
+          else false
+          end
         end
 
         def describe_filter(filter)
@@ -133,7 +143,7 @@ module ArchUnit
             path: 'path',
             classname: 'class name'
           }.fetch(filter.target)
-          "#{target} pattern /#{filter.regexp.source}/ (#{filter.matching})"
+          "#{target} pattern #{Common::FluentApi::RulePhrases.written(filter)}"
         end
       end
 

@@ -7,19 +7,18 @@ module ArchUnit
       private
 
       def layer_dependency(violation)
-        edge = violation.dependency
+        heading = "#{violation.source_layer} -> #{violation.target_layer} " \
+                  "(#{layer_relationship(violation)})"
         TestViolation.new(
           message: 'Layer dependency violation',
-          details: "Layer '#{violation.source_layer}' #{layer_relationship(violation)} " \
-                   "'#{violation.target_layer}' via '#{edge.source_label}' -> " \
-                   "'#{edge.target_label}'."
+          details: aggregated_location_lines(heading, violation.dependency).join("\n")
         )
       end
 
       def layer_relationship(violation)
-        return 'depends on forbidden layer' if violation.rule == :may_not_depend_on_layers
+        return 'forbidden layer' if violation.rule == :may_not_depend_on_layers
 
-        'depends on layer outside its allowlist'
+        "outside the allowlist of '#{violation.source_layer}'"
       end
     end
   end

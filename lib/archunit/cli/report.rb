@@ -6,6 +6,7 @@ require_relative '../error/source_parse_error'
 require_relative 'analysis_report'
 require_relative 'analysis_text'
 require_relative 'baseline_text'
+require_relative 'rule_text'
 require_relative 'violation_payload'
 
 module ArchUnit
@@ -26,21 +27,24 @@ module ArchUnit
         @payload = {
           schema_version: 1, archunit_version: ArchUnit::VERSION, command: options.command,
           project_root: options.project_root, config_path: options.config_path,
-          dependency_analysis: options.dependency_analysis,
-          rails_imports: options.rails_imports, load_paths: options.load_paths,
-          source_exclusions: options.source_exclusions,
+          dependency_analysis: options.dependency_analysis, rails_imports: options.rails_imports,
+          load_paths: options.load_paths, source_exclusions: options.source_exclusions,
           status: 'error', rules: [], analysis: AnalysisReport.new.to_h
         }
         @payload[:rails_associations] = true if options.rails_associations
         @payload[:cycle_reporting] = 'witness' if options.cycle_reporting == 'witness'
+        @rule_text = RuleText.new
       end
 
       def add_rule(rule, violations: nil, analysis: nil)
         payload[:rules] << {
           name: rule.name, rationale: rule.checkable.rationale, status: rule_status(violations),
           analysis: analysis || { status: 'unavailable', scope_ids: [] },
-          violations: Array(violations).map { |violation| ViolationPayload.build(violation) }
+          violations: Array(violations).map do |violation|
+            ViolationPayload.build(violation, rule_name: rule.name)
+          end
         }
+        @rule_text.add(rule.checkable, Array(violations))
       end
 
       def finish(status)
@@ -85,7 +89,7 @@ module ArchUnit
       def write_text(out)
         write_header(out)
         write_notice(out)
-        payload[:rules].each { |rule| write_rule(rule, out) }
+        @rule_text.write(payload, out)
         AnalysisText.write(payload[:analysis], out)
         BaselineText.write(payload[:baseline], out)
       end
@@ -110,14 +114,6 @@ module ArchUnit
 
       def write_cycle_notice(out)
         out.puts('Cycle reporting: one witness per cyclic group, not all cycle paths.')
-      end
-
-      def write_rule(rule, out)
-        out.puts("[#{rule[:status]}] #{rule[:name]}")
-        out.puts("  Because: #{rule[:rationale]}") if rule[:rationale]
-        rule[:violations].each do |violation|
-          out.puts("  #{violation[:message]}\n    #{violation[:details]}")
-        end
       end
     end
   end

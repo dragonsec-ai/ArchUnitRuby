@@ -45,14 +45,14 @@ module ArchUnit
           normalized_path = file_path.tr('\\', '/')
           regexp = Regexp.new("\\A#{Regexp.escape(normalized_path)}\\z")
           exclusions = create_exclusion_filters(:path, except)
-          Filter.new(regexp:, target: :path, matching: :exact, exclusions:)
+          Filter.new(regexp:, target: :path, matching: :exact, exclusions:, pattern: file_path)
         end
 
         private
 
         def create_matcher(pattern, target, except:)
           exclusions = create_exclusion_filters(target, except)
-          Filter.new(regexp: Pattern.compile(pattern), target:, exclusions:)
+          Filter.new(regexp: Pattern.compile(pattern), target:, exclusions:, pattern:)
         end
 
         def create_exclusion_filters(parent_target, exclusion)
@@ -86,7 +86,7 @@ module ArchUnit
         end
 
         def simple_filter(pattern, target)
-          Filter.new(regexp: Pattern.compile(pattern), target:)
+          Filter.new(regexp: Pattern.compile(pattern), target:, pattern:)
         end
       end
 

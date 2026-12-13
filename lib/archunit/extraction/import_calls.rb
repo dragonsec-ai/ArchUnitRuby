@@ -15,7 +15,10 @@ module ArchUnit
         load: Common::Extraction::ImportKind::LOAD,
         require_dependency: Common::Extraction::ImportKind::REQUIRE_DEPENDENCY
       }.freeze
-      private_constant :KINDS
+      # Literal dispatch such as Kernel.send(:require, 'x') is the same import as require 'x'.
+      SEND_METHODS = %i[send public_send __send__].freeze
+      SENT_KINDS = %i[require require_relative load].freeze
+      private_constant :KINDS, :SEND_METHODS, :SENT_KINDS
 
       def initialize(rails_imports:, source_policy:)
         unless [true, false].include?(rails_imports)
@@ -27,10 +30,16 @@ module ArchUnit
       end
 
       def kind(node)
-        value = KINDS[node.name]
+        value = KINDS[sent_name(node) || node.name]
         return unless value && enabled?(value) && supported_receiver?(node.receiver, value)
 
-        value if argument(node.arguments&.arguments || [], value)
+        value if argument(arguments(node), value)
+      end
+
+      # The import's own arguments, without the method name of a literal send.
+      def arguments(node)
+        values = node.arguments&.arguments || []
+        sent_name(node) ? values.drop(1) : values
       end
 
       def path(arguments, kind)
@@ -49,6 +58,20 @@ module ArchUnit
       end
 
       private
+
+      def sent_name(node)
+        return unless literal_send?(node)
+
+        name = node.arguments&.arguments&.first
+        return unless name.is_a?(Prism::SymbolNode) || name.is_a?(Prism::StringNode)
+
+        SENT_KINDS.find { |kind| kind.name == name.unescaped }
+      end
+
+      # These Kernel methods are private: a public_send without a receiver raises NoMethodError.
+      def literal_send?(node)
+        SEND_METHODS.include?(node.name) && !(node.name == :public_send && node.receiver.nil?)
+      end
 
       def enabled?(kind)
         @rails_imports || kind != Common::Extraction::ImportKind::REQUIRE_DEPENDENCY

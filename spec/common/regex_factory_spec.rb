@@ -81,6 +81,15 @@ RSpec.describe ArchUnit::Common::RegexFactory do
     expect(matcher.regexp.options & Regexp::IGNORECASE).to eq(Regexp::IGNORECASE)
   end
 
+  it 'records each pattern as written, including exclusions and exact paths' do
+    matcher = described_class.folder_matcher('lib/**', except: ['index.rb'])
+
+    expect(matcher.pattern).to eq('lib/**')
+    expect(matcher.exclusions.map(&:pattern).uniq).to eq(['index.rb'])
+    expect(described_class.filename_matcher(/_service\.rb\z/).pattern).to eq(/_service\.rb\z/)
+    expect(described_class.exact_file_matcher('lib/a+b.rb').pattern).to eq('lib/a+b.rb')
+  end
+
   it 'builds exact file matchers that escape regex syntax' do
     matcher = described_class.exact_file_matcher('lib\\order[legacy].rb')
 

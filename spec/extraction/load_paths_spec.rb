@@ -22,9 +22,7 @@ RSpec.describe ArchUnit::Extraction::LoadPaths do
   end
 
   def dependency(source, target)
-    ArchUnit::Edge.new(
-      source:, target:, external: false, import_kinds: [:require]
-    )
+    have_attributes(source:, target:, external: false, import_kinds: [:require])
   end
 
   it 'discovers sibling gem lib directories without evaluating gemspecs' do
