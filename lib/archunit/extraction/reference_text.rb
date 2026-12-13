@@ -3,7 +3,8 @@
 module ArchUnit
   module Extraction
     # The source of a reference as written, without the comments inside it. Only a reference
-    # that spans lines can contain a comment, since a comment runs to the end of its line.
+    # that spans lines can contain a comment, since a comment runs to the end of its line. Lines
+    # are joined with "\n" whatever the file's line endings, so the text reads the same on Windows.
     module ReferenceText
       module_function
 
@@ -15,7 +16,7 @@ module ArchUnit
         return text if location.start_line == location.end_line
 
         inner = comments.select { |comment| within?(comment.location, location) }
-        inner.empty? ? text : without(text, location.start_offset, inner)
+        (inner.empty? ? text : without(text, location.start_offset, inner)).gsub("\r\n", "\n")
       end
 
       def within?(inner, outer)

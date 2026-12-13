@@ -116,6 +116,16 @@ RSpec.describe 'Explicit Rails associations' do
     )
   end
 
+  it 'joins the lines of evidence text with a plain newline in a file with CRLF line endings' do
+    lines = ['class Requests::Order < ::ActiveRecord::Base', '  belongs_to :account,',
+             "    class_name: 'Account'", 'end']
+    write('packs/api/app/models/requests/order.rb', '')
+    @root.join('packs/api/app/models/requests/order.rb').binwrite("#{lines.join("\r\n")}\r\n")
+    write('lib/account.rb', "class Account\nend")
+    expect(associations.first.evidence.first.text)
+      .to eq("belongs_to :account,\n    class_name: 'Account'")
+  end
+
   it 'leaves comments inside the macro out of its evidence text' do
     model(<<~RUBY)
       belongs_to :account, # the owner
