@@ -59,7 +59,7 @@ module ArchUnit
       ExtractionProfile.measure(profile, :constant_indexing) do
         index = ConstantIndex.new(
           analyses, profile:, rails_associations: options.rails_associations?,
-          extended_dependencies: options.extended_dependencies?
+                    extended_dependencies: options.extended_dependencies?
         )
         index.edges(include_constants: options.constant_references?)
       end

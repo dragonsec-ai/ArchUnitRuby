@@ -108,15 +108,19 @@ module ArchUnit
 
       def write_notice(out)
         write_cycle_notice(out) if payload[:cycle_reporting] == 'witness'
-        out.puts('Rails require_dependency imports: enabled') if payload[:rails_imports]
-        out.puts('Rails explicit association class names: enabled') if payload[:rails_associations]
-        out.puts('Extended dependencies: enabled') if payload[:extended_dependencies]
+        write_opt_in_notices(out)
         case payload[:status]
         when 'configured'
           out.puts('Rules are configured, not evaluated.')
         when 'initialized'
           out.puts('Review and customize the trusted Ruby configuration before checking.')
         end
+      end
+
+      def write_opt_in_notices(out)
+        out.puts('Rails require_dependency imports: enabled') if payload[:rails_imports]
+        out.puts('Rails explicit association class names: enabled') if payload[:rails_associations]
+        out.puts('Extended dependencies: enabled') if payload[:extended_dependencies]
       end
 
       def write_cycle_notice(out)

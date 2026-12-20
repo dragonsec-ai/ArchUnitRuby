@@ -25,10 +25,8 @@ module ArchUnit
     )
       source_path = ExtractionPaths.source_file(source_file)
       root = ExtractionPaths.project_root(project_root)
-      extract_imports_from(
-        source_path, project_root: root, load_paths:, profile:, resolution_cache:, rails_imports:,
-        extended_dependencies:
-      )
+      extract_imports_from(source_path, project_root: root, load_paths:, profile:,
+                                        resolution_cache:, rails_imports:, extended_dependencies:)
     rescue UserError
       raise
     rescue SystemCallError => e
@@ -46,7 +44,7 @@ module ArchUnit
       )
       parse_result ||= parse_source(source_path, profile)
       imports = parsed_imports(parse_result, profile, source_path:, rails_imports:,
-                               extended_dependencies:)
+                                                      extended_dependencies:)
       resolve_imports(imports, resolver)
     rescue SystemCallError => e
       raise TechnicalError, "could not parse Ruby source file: #{e.message}"
@@ -125,12 +123,8 @@ module ArchUnit
     def resolved_import(located_import, resolver)
       module_name, import_kind, line_number, end_line, column, text = located_import
       ResolvedImport.new(
-        module_name: module_name,
-        import_kind: import_kind,
-        line_number: line_number,
-        end_line: end_line,
-        column: column,
-        text: text,
+        module_name: module_name, import_kind: import_kind, line_number: line_number,
+        end_line: end_line, column: column, text: text,
         resolved_path: resolver.resolve(module_name, import_kind)
       )
     end
