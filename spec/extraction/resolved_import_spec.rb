@@ -38,6 +38,21 @@ RSpec.describe ArchUnit::Extraction::ResolvedImport do
     end
   end
 
+  it 'leaves column and text out of equality, hash and to_h, as in 1.2' do
+    located = described_class.new(
+      module_name: '../support', import_kind: :require_relative, line_number: 7,
+      resolved_path: 'C:\\project\\lib\\support.rb', column: 3,
+      text: "require_relative '../support'"
+    )
+
+    expect(located).to eq(resolved_import)
+    expect(located.hash).to eq(resolved_import.hash)
+    expect(located.to_h.keys).to eq(%i[module_name import_kind line_number resolved_path end_line])
+    expect(located.with(line_number: 8)).to have_attributes(line_number: 8, column: 3)
+    expect(Marshal.load(Marshal.dump(located)))
+      .to have_attributes(column: 3, text: "require_relative '../support'")
+  end
+
   it 'permits an unresolved import' do
     import = described_class.new(
       module_name: 'unknown_library',

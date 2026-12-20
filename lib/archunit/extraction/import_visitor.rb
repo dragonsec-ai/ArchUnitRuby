@@ -18,15 +18,21 @@ module ArchUnit
 
       attr_reader :imports, :unresolved_imports
 
-      def initialize(source_path: nil, syntax_tree: nil, rails_imports: false, comments: [])
+      # @param extended_dependencies [Boolean] also resolve File.join, interpolated paths and
+      #   literal send(:require, ...) calls
+      def initialize(
+        source_path: nil, syntax_tree: nil, rails_imports: false, comments: [],
+        extended_dependencies: false
+      )
         super()
         @imports = []
         @comments = comments
         @unresolved_imports = 0
         policy = ImportSourcePolicy.new(syntax_tree)
-        @calls = ImportCalls.new(rails_imports:, source_policy: policy)
+        @calls = ImportCalls.new(rails_imports:, source_policy: policy, extended_dependencies:)
         @local_strings = LocalStringTracker.new(
-          path_resolver: StaticImportPath.new(source_path:, source_policy: policy)
+          path_resolver: StaticImportPath.new(source_path:, source_policy: policy,
+                                              extended_dependencies:)
         )
       end
 

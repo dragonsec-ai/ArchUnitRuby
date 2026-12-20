@@ -57,8 +57,11 @@ module ArchUnit
 
     def indexed_edges(analyses, options, profile)
       ExtractionProfile.measure(profile, :constant_indexing) do
-        ConstantIndex.new(analyses, profile:, rails_associations: options.rails_associations?)
-                     .edges(include_constants: options.constant_references?)
+        index = ConstantIndex.new(
+          analyses, profile:, rails_associations: options.rails_associations?,
+          extended_dependencies: options.extended_dependencies?
+        )
+        index.edges(include_constants: options.constant_references?)
       end
     end
     private_class_method :indexed_edges
@@ -75,7 +78,9 @@ module ArchUnit
     def classify_imports(source, imports, context)
       ExtractionProfile.measure(context.profile, :edge_classification) do
         imports.map do |import|
-          dependency_edge(source, import, context.targets)
+          dependency_edge(
+            source, import, context.targets, include_evidence: context.include_evidence
+          )
         end
       end
     end
@@ -93,15 +98,19 @@ module ArchUnit
     end
     private_class_method :internal_target_index
 
-    def dependency_edge(source, import, internal_targets)
+    # Without constant or association analysis, the import's location is kept outside `evidence`,
+    # so the graph stays as in 1.2 while failure messages can still point at the import.
+    def dependency_edge(source, import, internal_targets, include_evidence:)
       target = import.resolved_path && internal_targets[canonical_path(import.resolved_path)]
+      located = [import_evidence(source, import)]
 
       Common::Extraction::Edge.new(
         source: source,
         target: target || import.module_name,
         external: target.nil?,
         import_kinds: [import.import_kind],
-        evidence: [import_evidence(source, import)]
+        evidence: include_evidence ? located : [],
+        import_locations: include_evidence ? [] : located
       )
     end
     private_class_method :dependency_edge

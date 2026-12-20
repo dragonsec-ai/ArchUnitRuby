@@ -17,6 +17,7 @@ require_relative '../slices/assertion/slice_dependency_violation'
 require_relative '../common/fluentapi/rule_phrases'
 require_relative 'dependency_location_formatter'
 require_relative 'empty_test_formatter'
+require_relative 'generic_violation_formatter'
 require_relative 'layer_violation_formatter'
 require_relative 'metric_violation_formatter'
 require_relative 'method_signature_formatter'
@@ -31,6 +32,7 @@ module ArchUnit
     class ViolationFactory
       extend DependencyLocationFormatter
       extend EmptyTestFormatter
+      extend GenericViolationFormatter
       extend LayerViolationFormatter
       extend MetricViolationFormatter
       extend MethodSignatureFormatter
@@ -108,32 +110,6 @@ module ArchUnit
             message: violation.message,
             details: "File '#{violation.file_info.path}' #{relationship}."
           )
-        end
-
-        # Any other Violation: its kind plus its own message or simple fields, never object ids.
-        def generic(violation)
-          kind = violation.class.name || 'anonymous Violation subclass'
-          TestViolation.new(message: "Architecture violation (#{kind})",
-                            details: generic_details(violation))
-        end
-
-        def generic_details(violation)
-          own = violation.message if violation.respond_to?(:message)
-          return own if own.is_a?(String) && !own.strip.empty?
-
-          fields = violation.instance_variables.filter_map do |name|
-            value = violation.instance_variable_get(name)
-            "#{name.to_s.delete_prefix('@')}: #{value.inspect}" if simple_value?(value)
-          end
-          fields.empty? ? 'It has no printable fields.' : fields.join(', ')
-        end
-
-        def simple_value?(value)
-          case value
-          when String, Symbol, Numeric, true, false, nil then true
-          when Array then value.all? { |item| simple_value?(item) }
-          else false
-          end
         end
 
         def describe_filter(filter)

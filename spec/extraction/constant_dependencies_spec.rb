@@ -198,7 +198,7 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     )
   end
 
-  it 'resolves literal const_get and constantize lookups at the position they are written' do
+  it 'resolves literal const_get and constantize lookups only with extended dependencies' do
     %w[Store Cache Log Queue Local].each do |name|
       source("lib/db/#{name.downcase}.rb", "module Db; class #{name}; end; end")
     end
@@ -222,8 +222,14 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
       end
     RUBY
 
-    expect(targets).to eq(%w[lib/db/store.rb lib/db/cache.rb lib/db/log.rb lib/db/queue.rb])
-    evidence = dependencies.flat_map(&:evidence)
+    expect(targets).to be_empty
+    extended = ArchUnit::CheckOptions.new(dependency_analysis: :imports_and_constants,
+                                          extended_dependencies: true)
+    edges = described_class.extract_graph(@root, options: extended)
+                           .reject { |edge| edge.source == edge.target }
+    expect(edges.map(&:target))
+      .to eq(%w[lib/db/store.rb lib/db/cache.rb lib/db/log.rb lib/db/queue.rb])
+    evidence = edges.flat_map(&:evidence)
     expect(evidence.map { |item| [item.name, item.line_number, item.column, item.text] }).to eq(
       [
         ['::Db::Store', 3, 5, "Object.const_get('Db::Store')"],

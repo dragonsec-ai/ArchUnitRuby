@@ -4,6 +4,7 @@ require 'optparse'
 require_relative '../common/extraction/source_exclusions'
 require_relative 'baseline_options'
 require_relative 'cycle_reporting_options'
+require_relative 'extended_dependency_options'
 
 module ArchUnit
   module CLI
@@ -12,6 +13,7 @@ module ArchUnit
     class Options
       include BaselineOptions
       include CycleReportingOptions
+      include ExtendedDependencyOptions
 
       attr_reader :command, :project_root, :config_path, :format, :dependency_analysis, :parser,
                   :rails_imports, :rails_associations, :load_paths, :source_exclusions
@@ -96,6 +98,7 @@ module ArchUnit
           @format = value
         end
         analysis_options(options)
+        extended_dependency_option(options)
         options.on('-h', '--help', 'Show help without loading config') { @command = 'help' }
         options.on('-v', '--version', 'Show the installed version') { @command = 'version' }
       end

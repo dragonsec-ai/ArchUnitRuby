@@ -6,15 +6,15 @@ module ArchUnit
     # @api private
     module CycleReportingOptions
       def cycle_reporting
-        @cycle_reporting || 'shortest'
+        @cycle_reporting || 'exhaustive'
       end
 
       private
 
       def cycle_reporting_option(options)
-        options.on('--cycle-reporting MODE', %w[shortest exhaustive witness],
-                   'File cycles: shortest through each file (default),',
-                   'exhaustive, or one witness per cyclic group') do |value|
+        options.on('--cycle-reporting MODE', %w[exhaustive shortest witness],
+                   'File cycles: exhaustive (default), the shortest cycle',
+                   'through each file, or one witness per cyclic group') do |value|
           @cycle_reporting = value
         end
       end

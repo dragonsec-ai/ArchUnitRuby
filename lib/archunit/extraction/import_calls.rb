@@ -15,18 +15,20 @@ module ArchUnit
         load: Common::Extraction::ImportKind::LOAD,
         require_dependency: Common::Extraction::ImportKind::REQUIRE_DEPENDENCY
       }.freeze
-      # Literal dispatch such as Kernel.send(:require, 'x') is the same import as require 'x'.
+      # Literal dispatch such as Kernel.send(:require, 'x') is the same import as require 'x';
+      # it is recognized with extended dependencies only.
       SEND_METHODS = %i[send public_send __send__].freeze
       SENT_KINDS = %i[require require_relative load].freeze
       private_constant :KINDS, :SEND_METHODS, :SENT_KINDS
 
-      def initialize(rails_imports:, source_policy:)
+      def initialize(rails_imports:, source_policy:, extended_dependencies: false)
         unless [true, false].include?(rails_imports)
           raise ArgumentError, 'rails_imports must be true or false'
         end
 
         @rails_imports = rails_imports
         @source_policy = source_policy
+        @literal_sends = extended_dependencies
       end
 
       def kind(node)
@@ -70,7 +72,8 @@ module ArchUnit
 
       # These Kernel methods are private: a public_send without a receiver raises NoMethodError.
       def literal_send?(node)
-        SEND_METHODS.include?(node.name) && !(node.name == :public_send && node.receiver.nil?)
+        @literal_sends && SEND_METHODS.include?(node.name) &&
+          !(node.name == :public_send && node.receiver.nil?)
       end
 
       def enabled?(kind)

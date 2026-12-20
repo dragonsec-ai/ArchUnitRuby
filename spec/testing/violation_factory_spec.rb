@@ -269,6 +269,27 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
       .to eq('It has no printable fields.')
   end
 
+  it 'falls back to the simple fields when a custom message needs arguments or raises' do
+    localized = Class.new(ArchUnit::Violation) do
+      def initialize
+        @file = 'lib/api.rb'
+        super
+      end
+
+      def message(locale) = "lib/api.rb (#{locale})"
+    end
+    raising = Class.new(ArchUnit::Violation) { def message = raise('only inside a request') }
+    abstract = Class.new(ArchUnit::Violation) { def message = raise(NotImplementedError) }
+
+    expect(described_class.from_violation(localized.new).details).to eq('file: "lib/api.rb"')
+    [raising, abstract].each do |violation|
+      expect(described_class.from_violation(violation.new).details)
+        .to eq('It has no printable fields.')
+    end
+    expect(ArchUnit.format_violations([raising.new], color: false))
+      .to include('Architecture violation (anonymous Violation subclass)')
+  end
+
   it 'returns immutable validated presentation values' do
     formatted = described_class.from_violation(ArchUnit::EmptyTestViolation.new(filters: []))
 

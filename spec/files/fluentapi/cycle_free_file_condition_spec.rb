@@ -48,19 +48,19 @@ RSpec.describe ArchUnit::Files::FluentApi::CycleFreeFileCondition do
     expect(missing.check(options).first).to be_a(ArchUnit::EmptyTestViolation)
   end
 
-  it 'reports the shortest cycle through each file by default and every cycle on request' do
+  it 'reports every cycle by default and the shortest cycle through each file on request' do
     create_file('a.rb', "require_relative 'b'\nrequire_relative 'c'")
     create_file('b.rb', "require_relative 'c'\nrequire_relative 'a'")
     create_file('c.rb', "require_relative 'a'")
     rule = ArchUnit.files(@project_root).should.have_no_cycles
 
-    expect(ArchUnit::CheckOptions.new.cycle_reporting).to eq(:shortest)
-    expect(rule.check.map(&:path)).to eq([%w[a.rb b.rb a.rb], %w[a.rb c.rb a.rb]])
-    expect(rule.check.map(&:witness?)).to eq([false, false])
-    exhaustive = rule.check(ArchUnit::CheckOptions.new(cycle_reporting: :exhaustive))
-    expect(exhaustive.map(&:path)).to contain_exactly(
+    expect(ArchUnit::CheckOptions.new.cycle_reporting).to eq(:exhaustive)
+    expect(rule.check.map(&:path)).to contain_exactly(
       %w[a.rb b.rb a.rb], %w[a.rb c.rb a.rb], %w[a.rb b.rb c.rb a.rb]
     )
+    shortest = rule.check(ArchUnit::CheckOptions.new(cycle_reporting: :shortest))
+    expect(shortest.map(&:path)).to eq([%w[a.rb b.rb a.rb], %w[a.rb c.rb a.rb]])
+    expect(shortest.map(&:witness?)).to eq([false, false])
   end
 
   it 'reports every cycle as a readable closed path' do

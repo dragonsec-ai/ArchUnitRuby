@@ -171,6 +171,50 @@ RSpec.describe ArchUnit::CLI do
       .to eq("Rule 'typo': allow_empty_tests must be true or false")
   end
 
+  it 'follows File.join and literal send imports only with --extended-dependencies' do
+    join = "File.join(__dir__, '../db/settings')"
+    File.write(File.join(@root, 'app/api/request.rb'), "require #{join}\n")
+    File.write(File.join(@root, 'app/api/sent.rb'), "send(:require_relative, '../db/settings')\n")
+    code, payload = json_check
+    expect(code).to eq(0)
+    expect(payload).not_to have_key('extended_dependencies')
+    expect(payload.dig('analysis', 'scopes', 0)).not_to have_key('extended_dependencies')
+
+    code, payload = json_check('--extended-dependencies')
+    expect(code).to eq(1)
+    expect(payload).to include('extended_dependencies' => true)
+    expect(payload.dig('analysis', 'scopes', 0)).to include('extended_dependencies' => true)
+    details = payload.dig('rules', 0, 'violations').map { |violation| violation['details'] }
+    expect(details).to eq(
+      ["app/api/request.rb:1:1 -> app/db/settings.rb   require #{join}",
+       "app/api/sent.rb:1:1 -> app/db/settings.rb   send(:require_relative, '../db/settings')"]
+    )
+    expect(invoke('check', '--extended-dependencies')[1])
+      .to include('Extended dependencies: enabled')
+  end
+
+  it 'fails, not errors, for custom violations whose message needs arguments or raises' do
+    File.write(@config, <<~RUBY)
+      rule('custom') do
+        Class.new do
+          include ArchUnit::Checkable
+          define_method(:perform_check) do |_options|
+            localized = Class.new(ArchUnit::Violation) { def message(locale) = locale }
+            raising = Class.new(ArchUnit::Violation) { def message = raise('unavailable') }
+            [localized.new, raising.new]
+          end
+        end.new
+      end
+    RUBY
+
+    code, output, errors = invoke('check')
+    expect([code, errors]).to eq([1, ''])
+    expect(output).to include('[failed] custom', 'It has no printable fields.')
+    code, payload = json_check
+    expect(code).to eq(1)
+    expect(payload.dig('summary', 'violation_count')).to eq(2)
+  end
+
   it 'checks a custom Checkable that defines its own rule_description' do
     File.write(@config, <<~RUBY)
       rule('custom') do
@@ -336,7 +380,7 @@ RSpec.describe ArchUnit::CLI do
 
     expect(invoke('--help')[0..1]).to match(
       [0, include('Usage:', '--dependency-analysis', '--cycle-reporting MODE',
-                  'File cycles: shortest through each file (default),')]
+                  'File cycles: exhaustive (default),', '--[no-]extended-dependencies')]
     )
     expect(invoke('--version')[0..1]).to eq([0, "#{ArchUnit::VERSION}\n"])
   end

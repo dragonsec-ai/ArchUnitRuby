@@ -49,11 +49,15 @@ RSpec.describe 'expanded dependency analysis through the public API' do
       import_kinds: [:require_relative],
       evidence: contain_exactly(have_attributes(line_number: 2, name: '../retrieval/store'))
     )
-    expect(file_rule.check.first.dependency.cumulated_edges.first).to have_attributes(
-      source: 'app/api/request.rb', target: 'app/retrieval/store.rb', external: false,
-      import_kinds: [:require_relative],
-      evidence: contain_exactly(have_attributes(line_number: 2, column: 1,
-                                                text: 'require_relative path'))
+    edge = file_rule.check.first.dependency.cumulated_edges.first
+    expect(edge).to eq(
+      ArchUnit::Edge.new(
+        source: 'app/api/request.rb', target: 'app/retrieval/store.rb', external: false,
+        import_kinds: [:require_relative]
+      )
+    )
+    expect(edge.import_locations).to contain_exactly(
+      have_attributes(line_number: 2, column: 1, text: 'require_relative path')
     )
   end
 

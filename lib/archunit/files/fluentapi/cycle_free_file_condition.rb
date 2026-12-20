@@ -56,8 +56,8 @@ module ArchUnit
           projection = Common::Projection
           case reporting
           when :witness then projection.project_cycle_witnesses(edges)
-          when :exhaustive then projection.project_cycles(edges)
-          else projection.project_shortest_cycles(edges)
+          when :shortest then projection.project_shortest_cycles(edges)
+          else projection.project_cycles(edges)
           end
         end
 

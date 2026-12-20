@@ -20,6 +20,15 @@ RSpec.describe ArchUnit::Common::Extraction::SourceColumn do
     expect(column("﻿x = 1\nrequire 'x'")).to eq(1)
   end
 
+  it 'reads only the line the location is on, so long non-ASCII files stay linear' do
+    line = instance_double(Prism::Location, start_line: 2, start_line_slice: "x = 'é'; ")
+    first = instance_double(Prism::Location, start_line: 1,
+                                             start_line_slice: "\uFEFFx = 'é'; ")
+
+    expect(described_class.of(line)).to eq(10)
+    expect(described_class.of(first)).to eq(10)
+  end
+
   it 'locates named calls and parse errors the same way' do
     visitor = ArchUnit::Extraction.const_get(:NamedCallVisitor).new('a.rb')
     visitor.visit(Prism.parse("x = 'é'; Store.delete_all").value)

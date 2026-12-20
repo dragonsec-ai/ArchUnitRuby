@@ -22,10 +22,14 @@ module ArchUnit
 
       attr_reader :definitions, :references, :inherited_namespaces, :associations
 
-      def initialize(namespace_names: nil, rails_associations: false, comments: [])
+      # @param literal_lookups [Boolean] also read Object.const_get('Name') and
+      #   'Name'.constantize as references (extended dependencies)
+      def initialize(namespace_names: nil, rails_associations: false, comments: [],
+                     literal_lookups: false)
         super()
         @namespace_names = namespace_names
         @comments = comments
+        @literal_lookups = literal_lookups
         @definitions = []
         @references = []
         @nesting = []
@@ -75,7 +79,7 @@ module ArchUnit
            !@nesting.empty?
           @inherited_namespaces << @nesting.first
         end
-        lookup = literal_lookup_name(node)
+        lookup = literal_lookup_name(node) if @literal_lookups
         record_reference(lookup, node) if lookup
         super
       end

@@ -459,10 +459,9 @@ Inference follows assignment order within straight-line lexical scopes. Reassign
 value; aliases, mutation, unknown calls receiving the value, reflection, and unsupported control
 flow invalidate it. Values are not carried across branches, loops, exception handlers, or captured
 blocks. Once a closure or reflective binding can access an enclosing scope, local inference remains
-disabled for that scope. Independent literal assignments inside a method or block can still resolve.
-Runtime values such as `ENV.fetch('PLUGIN_PATH')`, method results, and interpolation of anything but
-the operands below remain unresolved. No source, Gemfile, gemspec, initializer, or `const_missing`
-hook is executed.
+disabled for that scope. Independent literal assignments inside a method or block can still resolve. Runtime values
+such as `ENV.fetch('PLUGIN_PATH')`, interpolation, and method results remain unresolved. No source,
+Gemfile, gemspec, initializer, or `const_missing` hook is executed.
 
 A bounded AST whitelist also recognizes file-relative construction, including the pattern used by
 RestClient:
@@ -470,33 +469,43 @@ RestClient:
 ~~~ ruby
 require File.dirname(__FILE__) + '/restclient/version'
 require File.expand_path('../db/store', __dir__)
-require File.join(__dir__, '../db/store')
-require "#{__dir__}/../db/store"
 path = __dir__ + '/../db/store.rb'
 load path, true
 ~~~
 
 Supported operands are string literals, `__FILE__`, zero-argument implicit `__dir__`, and nested
-whitelisted expressions. String `+` concatenates two such operands, `File`/`::File.join` joins
-any number of them, and a double-quoted string may interpolate them. `File`/`::File.dirname` accepts
+whitelisted expressions. String `+` concatenates two such operands. `File`/`::File.dirname` accepts
 one absolute operand; `File`/`::File.expand_path` accepts an absolute operand or a path with an
-explicit absolute base. CWD/drive-relative expansion, `~` expansion, `Pathname`, local variables
-*inside* these expressions, and arbitrary methods remain unresolved.
+explicit absolute base. CWD/drive-relative expansion, `~` expansion, interpolation, `File.join`,
+`Pathname`, local variables *inside* these expressions, and arbitrary methods remain unresolved.
 An entire computed result can be assigned to a local and used under the same safety rules above.
 Folding is bounded to 12 nested levels and 16 KiB strings.
 
 These intrinsics assume ordinary Ruby core semantics. Source-local `File`/`String` shadowing or
 reopening, `__dir__` overrides, refinements, and reflective mutation disable the affected inference
-conservatively across that source file. A literal dispatch such as
-`Kernel.send(:require, 'db/store')`, `public_send` or `__send__` of `:require`, `:require_relative`
-or `:load` counts as the direct call; because `send` is reflection, only literal paths resolve in a
-file that uses it. A `public_send` without a receiver is not counted: these Kernel methods are
-private, so it raises `NoMethodError`. A path with bytes that are invalid in its encoding stays
-unresolved. `File.join`, interpolation, and literal dispatch are unreleased. Arbitrary
-cross-file core monkey-patches are not modeled.
+conservatively across that source file. A path with bytes that are invalid in its encoding stays
+unresolved (unreleased; released versions stop the check). Arbitrary cross-file core
+monkey-patches are not modeled.
 Existing exclusions, canonical target matching and symlink boundaries still apply. See Ruby's
 [path expansion](https://docs.ruby-lang.org/en/3.3/File.html#method-c-expand_path) and
 [`__dir__`](https://docs.ruby-lang.org/en/3.3/Kernel.html#method-i-__dir__) semantics.
+
+Unreleased: `CheckOptions.new(extended_dependencies: true)` or
+`bundle exec archunit check --extended-dependencies` also resolves `File`/`::File.join` of any
+number of supported operands and double-quoted strings that interpolate them:
+
+~~~ ruby
+require File.join(__dir__, '../db/store')
+require "#{__dir__}/../db/store"
+~~~
+
+The option also counts a literal dispatch such as `Kernel.send(:require, 'db/store')`,
+`public_send` or `__send__` of `:require`, `:require_relative` or `:load` as the direct call;
+because `send` is reflection, only literal paths resolve in a file that uses it. A `public_send`
+without a receiver is not counted: these Kernel methods are private, so it raises `NoMethodError`.
+With constant analysis it also reads the literal constant lookups described under Constant
+References below. It is off by default because these edges can reveal previously missed violations;
+enabled CLI scopes report `extended_dependencies: true` and have their own baseline identity.
 
 ### Rails Helper Imports (Opt-in, 1.1+)
 
@@ -629,11 +638,11 @@ dynamic definitions are omitted, never assigned to an arbitrary file. `Alias = O
 `Alias::Child` is not followed. Inherited constant members and singleton-class lexical lookup are
 not modeled. Unqualified root fallback is conservatively suppressed in scopes with an explicit
 superclass, mixins, or dynamic constant operations. Use explicit `::Namespace::Constant` references
-or import rules where those limits matter. A lookup that names its constant literally also counts:
-`Object.const_get('Db::Store')` (or `Module`/`Kernel`, or a leading `::`), `Db.const_get(:Store)`,
-and `'Db::Store'.constantize` or `safe_constantize` (unreleased). Computed names, and receiverless
-or `self` lookups whose meaning depends on the runtime receiver, stay invisible. Static analysis
-does not establish runtime load order
+or import rules where those limits matter. With extended dependencies (unreleased), a lookup that
+names its constant literally also counts: `Object.const_get('Db::Store')` (or `Module`/`Kernel`, or
+a leading `::`), `Db.const_get(:Store)`, and `'Db::Store'.constantize` or `safe_constantize`.
+Computed names, and receiverless or `self` lookups whose meaning depends on the runtime receiver,
+stay invisible. Static analysis does not establish runtime load order
 or whether a conditional use executes. Qualified declaration owners are stabilized before lookup;
 if they do not stabilize within eight index passes, the project contributes imports only and its
 constant uses are counted as unresolved.
@@ -643,12 +652,12 @@ Its `import_kinds`
 includes `:constant_reference`; `edge.evidence` and JSON graph exports retain the referenced name,
 source span, and definition line for constant uses. Import evidence retains its call span. CSV,
 HTML, and diagram reports use the same merged graph; CSV/HTML distinguish dependency kinds.
-`# archunit: ignore` continues to suppress imports only, not constant references. Unreleased:
-import evidence is recorded in both modes, and every evidence value also carries the one-based
-character `column` (as editors count; a byte order mark does not count) and the reference `text` as
-written, without comments, which failure messages print. Released versions leave
-`edge.evidence` empty in import-only mode, so compare edges by `source`, `target`, and
-`import_kinds` rather than whole values.
+`# archunit: ignore` continues to suppress imports only, not constant references. Import-only mode
+leaves `edge.evidence` empty for compatibility with existing edge-value comparisons;
+`ArchUnit::Extraction.extract_imports` retains call locations in both modes. Unreleased: evidence
+values and resolved imports also expose the one-based character `column` (as editors count; a byte
+order mark does not count) and the reference `text` as written, without comments, which failure
+messages print in both modes. They are not part of equality, `to_h` or JSON reports.
 
 For diagnostics, pass an `ArchUnit::Extraction::ExtractionProfile` to
 `ArchUnit::Extraction.extract_graph(root, options: options, profile: profile)`. Its counters include
@@ -770,12 +779,11 @@ clean `passed` result. Raw violations stay visible, with separate accepted/new/s
 `check` never rewrites debt. Explicitly regenerate with `baseline --output ... --force` only after
 reviewing changes; recording debt is not proof that the architecture passes.
 
-Cycle entries are the reported cycle paths, so they depend on `--cycle-reporting`. Unreleased: its
-default changes from `exhaustive` to `shortest`. A shortest cycle is also an exhaustive one, so a
-baseline written by an earlier version still accepts every reported cycle, but its other cycle
-entries become stale and fail the check. Regenerate the baseline after reviewing it, or pass
-`--cycle-reporting exhaustive` to both commands. On a large tangle, the exhaustive list can exceed
-the 10,000-entry baseline limit.
+Cycle entries are the reported cycle paths, so they depend on `--cycle-reporting`, whose default
+stays `exhaustive`. With `--cycle-reporting shortest` (unreleased), each reported cycle is also an
+exhaustive one, so an exhaustive baseline accepts every reported cycle, but its other cycle entries
+become stale and fail the check. Write and check a baseline with the same mode. On a large tangle,
+the exhaustive list can exceed the 10,000-entry baseline limit.
 
 Versioned fingerprints use rule names, structured violation data and analysis scope/settings, not
 message prose, line numbers or absolute checkout paths. Line edits/relocation preserve identities;
@@ -938,14 +946,14 @@ records the decision and probes. Graph queries are available, but semantic CLI t
 PlantUML support is a small component-diagram subset. `.archignore` does not support negation or
 nested ignore files. Dense graphs can have exponentially many cycles despite iterative traversal.
 
-File cycle rules report, by default, the shortest cycle through each file that is on a cycle
-(unreleased; `--cycle-reporting shortest`, `CheckOptions.new(cycle_reporting: :shortest)`). Every
-such file appears, and the report has at most one cycle per file, however many cycles the graph has.
-`--cycle-reporting exhaustive` or `cycle_reporting: :exhaustive` lists every cycle path, as released
-versions do by default; use it when you need every path, or for baselines written in that mode.
-`--cycle-reporting witness` or `cycle_reporting: :witness` shows one concrete cycle per cyclic
-group. The whole selected graph is checked in every mode; a shorter report cannot turn a cycle into
-a pass. Self-edges, external imports and dependencies outside the file selection are treated alike.
+For file cycle rules, `bundle exec archunit check --cycle-reporting witness` or
+`ArchUnit::CheckOptions.new(cycle_reporting: :witness)` shows one concrete cycle per cyclic group.
+`--cycle-reporting shortest` or `cycle_reporting: :shortest` (unreleased) shows the shortest cycle
+through each file that is on a cycle: every such file appears, in at most one cycle per file,
+however many cycles the graph has. The whole selected graph is checked; a shorter report cannot
+turn a cycle into a pass. Self-edges, external imports and dependencies outside the file selection
+are treated as in the default mode. Use the default exhaustive mode when you need every cycle path;
+witness mode cannot be used with baselines.
 No-target-execution is not an OS sandbox against a hostile, concurrently changing filesystem.
 
 For reproducible Linux/Windows timing, startup, memory and changed-source evidence, see the

@@ -17,11 +17,11 @@
   under the `from -> to` edge they break. File and external module dependency violations say in
   their title whether the target is forbidden or outside the allowlist, for example
   `File dependency violation (forbidden file)`.
-- Record import evidence in both analysis modes, and add the one-based character `column` (as
-  editors count; a byte order mark does not count) and the source `text` as written, without
-  comments, to `DependencyEvidence` and `ResolvedImport`. In import-only mode, `edge.evidence`, JSON
-  graph exports and CLI JSON details now include import locations, so whole-`Edge` comparisons
-  that expected empty evidence change.
+- Add the one-based character `column` (as editors count; a byte order mark does not count) and
+  the source `text` as written, without comments, to `DependencyEvidence` and `ResolvedImport`.
+  They are readers, not members: equality, `hash`, `to_h` and JSON reports are unchanged, and
+  import-only analysis still leaves `edge.evidence` empty. Failure messages print the import
+  locations in both modes.
 - Count the columns of named calls, method declarations and parse errors in characters, as editors
   do, and without a byte order mark. They counted bytes, so they change on lines with non-ASCII
   text before the reported position. Baselines do not use columns.
@@ -35,23 +35,25 @@
   architecture rules record deliberate design decisions, unless every violation is an empty test.
   JSON reports and baselines do not include it.
 - Describe violation types without a formatter by class name and their own message or simple
-  fields, instead of "Unformatted violation type".
+  fields, instead of "Unformatted violation type". A `message` that needs arguments or raises is
+  skipped, so such a violation never makes formatting or a CLI check fail.
 - Honor `FORCE_COLOR` after `NO_COLOR`: any value but `0` or `false` turns colors on, even for
   `TERM=dumb` or non-terminal output; `0` or `false` turns them off.
-- Resolve more static imports: `File.join` and double-quoted interpolation of the supported
-  file-relative operands, and literal `send` and `__send__` (and `public_send` with a `Kernel`
-  receiver) of `require`, `require_relative` and `load`. With constant analysis, literal
-  `Object.const_get('A::B')`, `Db.const_get(:B)` and `'A::B'.constantize` count as references.
-  These edges can reveal previously missed violations.
+- Add the opt-in `extended_dependencies: true` (CLI `--extended-dependencies`), which resolves more
+  static imports: `File.join` and double-quoted interpolation of the supported file-relative
+  operands, and literal `send` and `__send__` (and `public_send` with a `Kernel` receiver) of
+  `require`, `require_relative` and `load`. With constant analysis, literal
+  `Object.const_get('A::B')`, `Db.const_get(:B)` and `'A::B'.constantize` also count as references.
+  These edges can reveal previously missed violations, so the default graph is unchanged. Enabled
+  CLI scopes report `extended_dependencies: true` and have their own baseline identity.
 - Add `Filter#pattern` and `SliceProjection#definition`, which keep the pattern as written for
   messages; matching is unchanged.
-- Report, by default, the shortest cycle through each file that is on a cycle
-  (`cycle_reporting: :shortest`, CLI `--cycle-reporting shortest`) instead of every elementary
-  cycle, whose number can grow exponentially. Every file on a cycle still appears, in at most one
-  cycle per file. `:exhaustive` keeps the previous report. Each shortest cycle is also an exhaustive
-  one, so an existing baseline still accepts every reported cycle, but its other cycle entries
-  become stale and fail `check --baseline`: regenerate it after review, or pass
-  `--cycle-reporting exhaustive`.
+- Add `cycle_reporting: :shortest` (CLI `--cycle-reporting shortest`), which reports only the
+  shortest cycle through each file that is on a cycle instead of every elementary cycle, whose
+  number can grow exponentially. Every file on a cycle still appears, in at most one cycle per
+  file. Exhaustive output stays the default. Each shortest cycle is also an exhaustive one, so an
+  exhaustive baseline accepts every reported cycle, but its other cycle entries become stale and
+  fail `check --baseline`: write and check a baseline with the same mode.
 - Keep the `because` reason when a rule is refined after it, for example with another
   `.in_folder(...)`, `.matching(...)` or `.layer(...)`; it was dropped.
 - Stop aborting a check on bytes that are invalid in a file's encoding: in a comment scanned for

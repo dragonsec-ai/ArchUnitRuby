@@ -42,10 +42,12 @@ module ArchUnit
       def site(model, node)
         literal = RailsAssociationOptions.explicit_literal(node.arguments&.arguments || [])
         message = node.message_loc
-        finish = (literal || node).location
-        # The call as written from the macro name through the class name literal.
+        # The call as written from the macro name through the class name literal. The whole
+        # call can start before the macro name, at a `self.` receiver.
+        finish = literal ? literal.location : message
         Site.new(model:, name: literal&.unescaped, line_number: message.start_line,
-                 end_line: finish.end_line, column: Common::Extraction::SourceColumn.of(message),
+                 end_line: (literal || node).location.end_line,
+                 column: Common::Extraction::SourceColumn.of(message),
                  text: ReferenceText.of(message.join(finish), @comments))
       end
     end

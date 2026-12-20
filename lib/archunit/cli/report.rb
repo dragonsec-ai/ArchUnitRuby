@@ -31,8 +31,7 @@ module ArchUnit
           load_paths: options.load_paths, source_exclusions: options.source_exclusions,
           status: 'error', rules: [], analysis: AnalysisReport.new.to_h
         }
-        @payload[:rails_associations] = true if options.rails_associations
-        @payload[:cycle_reporting] = 'witness' if options.cycle_reporting == 'witness'
+        add_opt_in_settings(options)
         @rule_text = RuleText.new
       end
 
@@ -74,6 +73,13 @@ module ArchUnit
 
       private
 
+      # Opt-in settings appear only when enabled, so default reports keep their 1.x shape.
+      def add_opt_in_settings(options)
+        @payload[:rails_associations] = true if options.rails_associations
+        @payload[:extended_dependencies] = true if options.extended_dependencies
+        @payload[:cycle_reporting] = 'witness' if options.cycle_reporting == 'witness'
+      end
+
       def write_error(err)
         err.puts("ArchUnit error: #{payload[:error][:message]}")
         payload[:error].fetch(:guidance, []).each { |line| err.puts(line) }
@@ -104,6 +110,7 @@ module ArchUnit
         write_cycle_notice(out) if payload[:cycle_reporting] == 'witness'
         out.puts('Rails require_dependency imports: enabled') if payload[:rails_imports]
         out.puts('Rails explicit association class names: enabled') if payload[:rails_associations]
+        out.puts('Extended dependencies: enabled') if payload[:extended_dependencies]
         case payload[:status]
         when 'configured'
           out.puts('Rules are configured, not evaluated.')

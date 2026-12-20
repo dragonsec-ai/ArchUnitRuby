@@ -110,9 +110,23 @@ RSpec.describe 'Explicit Rails associations' do
         optional: true
     RUBY
     write('lib/account.rb', "class Account\nend")
-    expect(associations.first.evidence.first.to_h).to include(
-      name: 'Account', line_number: 2, end_line: 3, target_line_number: 1,
-      column: 3, text: "belongs_to :account,\n  class_name: 'Account'"
+    evidence = associations.first.evidence.first
+    expect(evidence.to_h).to include(
+      name: 'Account', line_number: 2, end_line: 3, target_line_number: 1
+    )
+    expect(evidence).to have_attributes(column: 3,
+                                        text: "belongs_to :account,\n  class_name: 'Account'")
+  end
+
+  it 'reads a self. receiver on a macro with or without an explicit class name' do
+    model(<<~RUBY)
+      self.has_many :orders
+      self.belongs_to :account, class_name: 'Account'
+    RUBY
+    write('lib/account.rb', "class Account\nend")
+    expect(associations.map(&:target)).to eq(['lib/account.rb'])
+    expect(associations.first.evidence).to contain_exactly(
+      have_attributes(line_number: 3, column: 6, text: "belongs_to :account, class_name: 'Account'")
     )
   end
 
@@ -132,7 +146,7 @@ RSpec.describe 'Explicit Rails associations' do
         class_name: 'Account' # see ADR 3
     RUBY
     write('lib/account.rb', "class Account\nend")
-    expect(associations.first.evidence.first.to_h).to include(
+    expect(associations.first.evidence.first).to have_attributes(
       column: 3, text: "belongs_to :account, \n  class_name: 'Account'"
     )
   end

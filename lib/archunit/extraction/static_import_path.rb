@@ -12,9 +12,12 @@ module ArchUnit
       MAX_BYTES = 16_384
       private_constant :MAX_DEPTH, :MAX_BYTES
 
-      def initialize(source_path:, syntax_tree: nil, source_policy: nil)
+      # @param extended_dependencies [Boolean] also fold interpolated strings and File.join
+      def initialize(source_path:, syntax_tree: nil, source_policy: nil,
+                     extended_dependencies: false)
         @source_path = source_path&.to_s
         @policy = source_policy || ImportSourcePolicy.new(syntax_tree)
+        @extended = extended_dependencies
       end
 
       def resolve(node, depth = 0)
@@ -35,7 +38,7 @@ module ArchUnit
         when Prism::StringNode then node.unescaped
         when Prism::SourceFileNode then @source_path
         when Prism::CallNode then resolve_call(node, depth)
-        when Prism::InterpolatedStringNode then interpolate(node, depth)
+        when Prism::InterpolatedStringNode then interpolate(node, depth) if @extended
         end
       end
 
@@ -104,7 +107,7 @@ module ArchUnit
         when :expand_path
           expand_path(values)
         when :join
-          File.join(*values)
+          File.join(*values) if @extended
         end
       end
 

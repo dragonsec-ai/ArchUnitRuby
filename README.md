@@ -172,7 +172,7 @@ See ArchUnitRuby in action in the same screencast featured on the
 | Capability | Public entry point | Details |
 | --- | --- | --- |
 | File boundaries, external modules, naming, locations, custom predicates | `project_files` | [File rules](API.md#file-rules) |
-| Directed dependency cycles: the shortest cycle through each file (unreleased), every cycle, or compact witnesses (1.2) | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
+| Directed dependency cycles: every cycle, compact witnesses (1.2), or the shortest cycle through each file (unreleased) | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
 | Restrict calls by name in selected files | `should_not.contain_calls_named` — **1.2+** | [Named-call rules](API.md#named-method-calls) |
 | Select declared classes and require specific method signatures | `project_classes` — **1.2+** | [Class and method rules](API.md#class-declarations) |
 | Named-layer allowlists and blocklists | `project_layers` | [Layer rules](API.md#layer-rules) |

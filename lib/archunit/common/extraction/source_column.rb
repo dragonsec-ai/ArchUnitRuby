@@ -10,13 +10,17 @@ module ArchUnit
         BYTE_ORDER_MARK = "\xEF\xBB\xBF".b.freeze
         private_constant :BYTE_ORDER_MARK
 
+        # Counts only the characters of the location's own line before it: Prism's
+        # `start_character_column` counts again from the start of a non-ASCII file on every
+        # call, which makes extraction quadratic in the size of such a file.
         # @param location [Prism::Location]
         # @return [Integer]
         def self.of(location)
-          column = location.start_character_column + 1
+          before = location.start_line_slice
+          column = before.length + 1
           return column unless location.start_line == 1
 
-          location.start_line_slice.b.start_with?(BYTE_ORDER_MARK) ? column - 1 : column
+          before.b.start_with?(BYTE_ORDER_MARK) ? column - 1 : column
         end
       end
     end

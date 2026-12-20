@@ -44,6 +44,16 @@ RSpec.describe ArchUnit::DependencyEvidence do
     expect { evidence(text: :store) }.to raise_error(ArgumentError, /String source text/)
   end
 
+  it 'leaves column and text out of equality, hash and to_h, as in 1.2' do
+    located = evidence(column: 5, text: 'Store')
+
+    expect(located).to eq(evidence)
+    expect(located.hash).to eq(evidence.hash)
+    expect(located.to_h.keys).to eq(%i[source kind name line_number end_line target_line_number])
+    expect(located.with(name: 'Other')).to have_attributes(name: 'Other', column: 5, text: 'Store')
+    expect(Marshal.load(Marshal.dump(located))).to have_attributes(column: 5, text: 'Store')
+  end
+
   it 'requires typed evidence on raw and report edges' do
     expect do
       ArchUnit::Edge.new(source: 'a.rb', target: 'b.rb', external: false, evidence: ['untyped'])

@@ -5,7 +5,7 @@ require_relative '../common/identifier_text'
 module ArchUnit
   module Testing
     # One line per offending reference: "path:line:column -> target   reference as written".
-    # Edges without recorded evidence print "source -> target"; no position is ever invented.
+    # Edges without a recorded location print "source -> target"; no position is ever invented.
     module DependencyLocationFormatter
       private
 
@@ -22,10 +22,16 @@ module ArchUnit
 
       def edge_location_lines(edge)
         target = printable(edge.target)
-        return ["#{printable(edge.source)} -> #{target}"] if edge.evidence.empty?
+        references = recorded_references(edge)
+        return ["#{printable(edge.source)} -> #{target}"] if references.empty?
 
-        edge.evidence.sort_by { |evidence| [evidence.line_number, evidence.column || 0] }
-            .map { |evidence| evidence_line(evidence, target) }
+        references.sort_by { |evidence| [evidence.line_number, evidence.column || 0] }
+                  .map { |evidence| evidence_line(evidence, target) }
+      end
+
+      # Import-only analysis keeps `evidence` empty and records the import calls separately.
+      def recorded_references(edge)
+        edge.evidence.empty? ? edge.import_locations : edge.evidence
       end
 
       def evidence_line(evidence, target)

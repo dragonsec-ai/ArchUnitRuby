@@ -1,13 +1,18 @@
 # frozen_string_literal: true
 
 require_relative '../common/extraction/import_kind'
+require_relative '../common/extraction/location_attributes'
 
 module ArchUnit
   module Extraction
-    # `column` (one-based character column) and `text` (without comments) locate the import
-    # call as written.
     ResolvedImport = Data.define(:module_name, :import_kind, :line_number, :resolved_path,
-                                 :end_line, :column, :text) do
+                                 :end_line) do
+      include Common::Extraction::LocationAttributes
+
+      # `column` and `text` locate the import call as written; they are not members, so
+      # equality, `hash` and `to_h` ignore them.
+      # @param column [Integer, nil] one-based character column of the import call
+      # @param text [String, nil] the import call as written, without comments
       def initialize( # rubocop:disable Metrics/ParameterLists
         module_name:, import_kind:, line_number:, resolved_path: nil, end_line: line_number,
         column: nil, text: nil
@@ -18,14 +23,23 @@ module ArchUnit
         validate_line_number(end_line)
         validate_resolved_path(resolved_path)
         validate_reference(column, text)
-
-        module_name = module_name.dup.freeze
-        resolved_path = resolved_path&.tr('\\', '/')&.freeze
-        text = text&.dup&.freeze
-        super
+        @column = column
+        @text = text&.dup&.freeze
+        super(module_name: module_name.dup.freeze, import_kind:, line_number:,
+              resolved_path: resolved_path&.tr('\\', '/')&.freeze, end_line:)
       end
 
+      # @return [Integer, nil] the one-based character column of the import call, when known
+      attr_reader :column
+
+      # @return [String, nil] the import call as written, without comments, when known
+      attr_reader :text
+
       private
+
+      def location_attributes
+        { column:, text: }
+      end
 
       def validate_module_name(value)
         return if value.is_a?(String) && !value.empty?

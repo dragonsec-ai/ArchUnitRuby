@@ -66,14 +66,15 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
     dependencies = extract.reject { |edge| edge.source == edge.target }
 
     expect(dependencies).to contain_exactly(
-      have_attributes(
+      ArchUnit::Edge.new(
         source: 'lib/source.rb',
         target: 'lib/target.rb',
         external: false,
         import_kinds: [:require_relative]
       )
     )
-    expect(dependencies.first.evidence.map { |item| [item.line_number, item.column, item.text] })
+    locations = dependencies.first.import_locations
+    expect(locations.map { |item| [item.line_number, item.column, item.text] })
       .to eq([[1, 1, "require_relative 'target'"], [2, 1, "require_relative 'target'"]])
   end
 
@@ -85,11 +86,11 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
     create_file('lib/multi.rb', "require_relative( # é\n  'target' # =)\n)\n")
     create_file('lib/target.rb')
 
-    evidence = extract.reject { |edge| edge.source == edge.target }.to_h do |edge|
-      [edge.source, edge.evidence.map { |item| [item.line_number, item.column, item.text] }]
+    locations = extract.reject { |edge| edge.source == edge.target }.to_h do |edge|
+      [edge.source, edge.import_locations.map { |item| [item.line_number, item.column, item.text] }]
     end
 
-    expect(evidence).to eq(
+    expect(locations).to eq(
       'lib/bom.rb' => [[1, 1, "require_relative 'target'"]],
       'lib/accent.rb' => [[1, 10, "require_relative 'target'"]],
       'lib/latin.rb' => [[2, 13, "require_relative 'target'"]],
@@ -105,13 +106,7 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
         source: 'lib/source.rb',
         target: 'lib/source.rb',
         external: false,
-        import_kinds: [:require_relative],
-        evidence: [
-          ArchUnit::DependencyEvidence.new(
-            source: 'lib/source.rb', kind: :require_relative, name: 'source', line_number: 1,
-            column: 1, text: "require_relative 'source'"
-          )
-        ]
+        import_kinds: [:require_relative]
       )
     )
   end
