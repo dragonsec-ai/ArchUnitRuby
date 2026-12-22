@@ -112,8 +112,8 @@ Add this line to `app/api/request.rb` and rerun the test:
 require_relative '../database/store'
 ~~~
 
-The test fails. The message (unreleased layout) states the rule and your reason, then where the
-forbidden import is written (`path:line:column -> target   source`):
+The test fails. The message (unreleased layout) states the rule and your reason, then the
+violation and where the forbidden import is written (`path:line:column -> target   source`):
 
 ~~~text
 Found 1 architecture violation:
@@ -123,7 +123,8 @@ Found 1 architecture violation:
   Compiled: 'app/api/**' = /\Aapp\/api(?:\/.*)?\z/
             'app/database/**' = /\Aapp\/database(?:\/.*)?\z/
 
-  1. File dependency violation (forbidden file)
+  1. File dependency violation
+     File 'app/api/request.rb' depends on forbidden file 'app/database/store.rb'.
      app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
 
 Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.

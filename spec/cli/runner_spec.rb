@@ -66,8 +66,11 @@ RSpec.describe ArchUnit::CLI do
     expect(rule).to include('rationale' => 'Keep storage private', 'status' => 'failed')
     expect(rule['violations'].first).to include(
       'type' => 'ArchUnit::Files::Assertion::FileDependencyViolation',
-      'message' => 'File dependency violation (forbidden file)',
-      'details' => include('app/api/request.rb', 'app/db/settings.rb')
+      'message' => 'File dependency violation',
+      'details' => start_with(
+        "File 'app/api/request.rb' depends on forbidden file 'app/db/settings.rb'.\n" \
+        "app/api/request.rb:1:1 -> app/db/settings.rb   require_relative '../db/settings'"
+      )
     )
   end
 
@@ -82,7 +85,8 @@ RSpec.describe ArchUnit::CLI do
         Because:  Keep storage private
         Compiled: 'app/api/**' = /\\Aapp\\/api(?:\\/.*)?\\z/
                   'app/db/**' = /\\Aapp\\/db(?:\\/.*)?\\z/
-        1. File dependency violation (forbidden file)
+        1. File dependency violation
+           File 'app/api/request.rb' depends on forbidden file 'app/db/settings.rb'.
            app/api/request.rb:1:1 -> app/db/settings.rb   require_relative '../db/settings'
 
       #{ArchUnit::Testing::FailureFormatter::CLOSING_NOTE}
@@ -108,7 +112,8 @@ RSpec.describe ArchUnit::CLI do
 
     expect(code).to eq(1)
     expect(output).to include(<<~TEXT)
-        1. File dependency violation (forbidden file)
+        1. File dependency violation
+           File 'app/db/settings.rb' depends on forbidden file 'app/api/request.rb'.
            app/db/settings.rb:1:1 -> app/api/request.rb   require_relative '../api/request'
       [failed] Services exist
     TEXT
@@ -186,7 +191,9 @@ RSpec.describe ArchUnit::CLI do
     expect(payload.dig('analysis', 'scopes', 0)).to include('extended_dependencies' => true)
     details = payload.dig('rules', 0, 'violations').map { |violation| violation['details'] }
     expect(details).to eq(
-      ["app/api/request.rb:1:1 -> app/db/settings.rb   require #{join}",
+      ["File 'app/api/request.rb' depends on forbidden file 'app/db/settings.rb'.\n" \
+       "app/api/request.rb:1:1 -> app/db/settings.rb   require #{join}",
+       "File 'app/api/sent.rb' depends on forbidden file 'app/db/settings.rb'.\n" \
        "app/api/sent.rb:1:1 -> app/db/settings.rb   send(:require_relative, '../db/settings')"]
     )
     expect(invoke('check', '--extended-dependencies')[1])
@@ -245,9 +252,10 @@ RSpec.describe ArchUnit::CLI do
     json_code, payload = json_check
 
     expect([code, json_code]).to eq([1, 1])
-    expect(output).to include('app/api/request.rb:2:1 -> café   require "café"')
-    expect(payload.dig('rules', 0, 'violations', 0, 'details'))
-      .to eq('app/api/request.rb:2:1 -> café   require "café"')
+    sentence = "File 'app/api/request.rb' depends on forbidden external module 'café'."
+    location = 'app/api/request.rb:2:1 -> café   require "café"'
+    expect(output).to include("#{sentence}\n     #{location}")
+    expect(payload.dig('rules', 0, 'violations', 0, 'details')).to eq("#{sentence}\n#{location}")
   end
 
   it 'requires an explicit Rails helper opt-in and reports it in JSON' do

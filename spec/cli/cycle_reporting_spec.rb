@@ -50,8 +50,11 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
     code, json = invoke('--cycle-reporting', 'shortest')
     expect(code).to eq(1)
     # a -> b -> a and a -> c -> a; a -> b -> c -> a is the shortest cycle through no file.
-    paths = json.dig('rules', 0, 'violations').map { |violation| violation['details'] }
-    expect(paths.map { |details| details.lines.map { |line| line[/\A\S+/] } }).to eq(
+    details = json.dig('rules', 0, 'violations').map { |violation| violation['details'].lines }
+    expect(details.map(&:first)).to eq(
+      ["Cycle: a.rb -> b.rb -> a.rb.\n", "Cycle: a.rb -> c.rb -> a.rb.\n"]
+    )
+    expect(details.map { |lines| lines.drop(1).map { |line| line[/\A\S+/] } }).to eq(
       [%w[a.rb:1:1 b.rb:2:1], %w[a.rb:2:1 c.rb:1:1]]
     )
     expect(json).not_to have_key('cycle_reporting')
@@ -88,8 +91,10 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
     expect(json.dig('rules', 0, 'violations', 0)).to include(
       'cycle_reporting' => 'witness', 'type' => ArchUnit::CycleViolation.name
     )
-    expect(invoke(*flag, format: 'text').last)
-      .to include('1. Circular dependency detected (witness, not exhaustive)')
+    expect(invoke(*flag, format: 'text').last).to include(
+      "1. Circular dependency detected\n" \
+      "     Cycle witness (not exhaustive): a.rb -> b.rb -> a.rb.\n"
+    )
     @root.join('a.rb').write('# fixed')
     code, json = invoke(*flag)
     expect(code).to eq(0)

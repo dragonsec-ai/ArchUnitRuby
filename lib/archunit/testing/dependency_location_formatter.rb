@@ -15,9 +15,16 @@ module ArchUnit
         dependency.cumulated_edges.flat_map { |edge| edge_location_lines(edge) }
       end
 
-      # "label -> label" followed by the indented reference lines of an aggregated edge.
-      def aggregated_location_lines(heading, dependency)
-        [heading, *location_lines(dependency).map { |line| "  #{line}" }]
+      # The sentence that 1.x printed for a violation, then one line per offending reference, so
+      # that checks written against the sentence keep matching.
+      def sentence_with_locations(sentence, dependency)
+        [sentence, *location_lines(dependency)].join("\n")
+      end
+
+      # A name in single quotes as 1.x printed it, but in UTF-8, so that it can share a message
+      # with names written in other encodings.
+      def quoted(name)
+        "'#{printable(name.to_s)}'"
       end
 
       def edge_location_lines(edge)

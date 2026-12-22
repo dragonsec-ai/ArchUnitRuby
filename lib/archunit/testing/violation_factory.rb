@@ -76,27 +76,38 @@ module ArchUnit
         end
 
         def file_dependency(violation)
-          kind = violation.negated? ? 'forbidden file' : 'file outside the allowlist'
-          TestViolation.new(
-            message: "File dependency violation (#{kind})",
-            details: location_lines(violation.dependency).join("\n")
-          )
+          relationship = if violation.negated?
+                           'depends on forbidden file'
+                         else
+                           'depends on file outside the allowed target set'
+                         end
+          file_edge('File dependency violation', relationship, violation.dependency)
         end
 
         def external_module_dependency(violation)
-          kind = violation.negated? ? 'forbidden module' : 'module outside the allowlist'
-          TestViolation.new(
-            message: "External module dependency violation (#{kind})",
-            details: location_lines(violation.dependency).join("\n")
-          )
+          relationship = if violation.negated?
+                           'depends on forbidden external module'
+                         else
+                           'depends on external module outside the allowlist'
+                         end
+          file_edge('External module dependency violation', relationship, violation.dependency)
         end
 
-        # One line per reference along the closed path; changing any one breaks this cycle.
+        # The sentence 1.x printed, then where each reference is.
+        def file_edge(message, relationship, edge)
+          sentence = "File #{quoted(edge.source_label)} #{relationship} " \
+                     "#{quoted(edge.target_label)}."
+          TestViolation.new(message:, details: sentence_with_locations(sentence, edge))
+        end
+
+        # The path, then one line per reference along it; changing any one breaks this cycle.
         def cycle(violation)
-          message = 'Circular dependency detected'
-          message += ' (witness, not exhaustive)' if violation.witness?
+          label = violation.witness? ? 'Cycle witness (not exhaustive)' : 'Cycle'
+          path = violation.path.map { |name| printable(name.to_s) }.join(' -> ')
+          references = violation.cycle.flat_map { |edge| location_lines(edge) }
           TestViolation.new(
-            message:, details: violation.cycle.flat_map { |edge| location_lines(edge) }.join("\n")
+            message: 'Circular dependency detected',
+            details: ["#{label}: #{path}.", *references].join("\n")
           )
         end
 

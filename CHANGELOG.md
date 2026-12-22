@@ -11,12 +11,10 @@
   lines aligned (also those of a multi-line reason), and file pattern violations quote the pattern
   as written instead of its regular expression. CLI text prints the same header and numbering for
   each rule.
-- Print every dependency and cycle reference as `path:line:column -> target   source as written`,
-  replacing the "depends on forbidden file" sentences and the cycle path line; a cycle witness
-  says "(witness, not exhaustive)" in its heading. Layer and slice violations list these lines
-  under the `from -> to` edge they break. File and external module dependency violations say in
-  their title whether the target is forbidden or outside the allowlist, for example
-  `File dependency violation (forbidden file)`.
+- After the sentence of each file, external module, layer, slice and cycle violation, print one
+  line per offending reference as `path:line:column -> target   source as written`. Titles and
+  sentences are unchanged, so checks that match them keep passing; names written in another
+  encoding are now printed in UTF-8.
 - Add the one-based character `column` (as editors count; a byte order mark does not count) and
   the source `text` as written, without comments, to `DependencyEvidence` and `ResolvedImport`.
   They are readers, not members: equality, `hash`, `to_h` and JSON reports are unchanged, and

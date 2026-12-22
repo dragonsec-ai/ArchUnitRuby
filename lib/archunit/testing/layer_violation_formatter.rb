@@ -7,18 +7,19 @@ module ArchUnit
       private
 
       def layer_dependency(violation)
-        heading = "#{violation.source_layer} -> #{violation.target_layer} " \
-                  "(#{layer_relationship(violation)})"
+        edge = violation.dependency
+        sentence = "Layer #{quoted(violation.source_layer)} #{layer_relationship(violation)} " \
+                   "#{quoted(violation.target_layer)} via #{quoted(edge.source_label)} -> " \
+                   "#{quoted(edge.target_label)}."
         TestViolation.new(
-          message: 'Layer dependency violation',
-          details: aggregated_location_lines(heading, violation.dependency).join("\n")
+          message: 'Layer dependency violation', details: sentence_with_locations(sentence, edge)
         )
       end
 
       def layer_relationship(violation)
-        return 'forbidden layer' if violation.rule == :may_not_depend_on_layers
+        return 'depends on forbidden layer' if violation.rule == :may_not_depend_on_layers
 
-        "outside the allowlist of '#{violation.source_layer}'"
+        'depends on layer outside its allowlist'
       end
     end
   end

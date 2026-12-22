@@ -49,7 +49,8 @@ RSpec.describe 'Failure output' do
         Compiled: 'app/api/**' = /\\Aapp\\/api(?:\\/.*)?\\z/
                   'app/database/**' = /\\Aapp\\/database(?:\\/.*)?\\z/
 
-        1. File dependency violation (forbidden file)
+        1. File dependency violation
+           File 'app/api/request.rb' depends on forbidden file 'app/database/store.rb'.
            app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
 
       #{closing_note}
@@ -65,7 +66,7 @@ RSpec.describe 'Failure output' do
     )
   end
 
-  it 'locates every edge of a cycle' do
+  it 'states the cycle path, then locates every edge of it' do
     expect(failure(files.in_folder('app/**').should.have_no_cycles)).to eq(<<~TEXT.chomp)
       Found 1 architecture violation:
 
@@ -73,6 +74,7 @@ RSpec.describe 'Failure output' do
         Compiled: 'app/**' = /\\Aapp(?:\\/.*)?\\z/
 
         1. Circular dependency detected
+           Cycle: app/api/request.rb -> app/database/store.rb -> app/api/request.rb.
            app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
            app/database/store.rb:1:1 -> app/api/request.rb   require_relative '../api/request'
 
@@ -80,7 +82,7 @@ RSpec.describe 'Failure output' do
     TEXT
   end
 
-  it 'groups the references of a layer dependency under the layer edge' do
+  it 'states the layer edge as before, then where each reference is' do
     rule = ArchUnit.project_layers(@root)
                    .layer('api').defined_by('app/api/**')
                    .layer('database').defined_by_folder('app/database/**')
@@ -94,14 +96,14 @@ RSpec.describe 'Failure output' do
                   'app/database/**' = /\\Aapp\\/database(?:\\/.*)?\\z/
 
         1. Layer dependency violation
-           database -> api (forbidden layer)
-             app/database/store.rb:1:1 -> app/api/request.rb   require_relative '../api/request'
+           Layer 'database' depends on forbidden layer 'api' via 'app/database/store.rb' -> 'app/api/request.rb'.
+           app/database/store.rb:1:1 -> app/api/request.rb   require_relative '../api/request'
 
       #{closing_note}
     TEXT
   end
 
-  it 'groups the references of a slice dependency under the slice edge' do
+  it 'states the slice edge as before, then where each reference is' do
     rule = ArchUnit.project_slices(@root).defined_by('app/(**)/')
                    .should_not.contain_dependency('api', 'database')
 
@@ -112,8 +114,8 @@ RSpec.describe 'Failure output' do
         Compiled: 'app/(**)/' = /app\\/([^\\/]+)\\//
 
         1. Slice dependency violation
-           api -> database (forbidden dependency)
-             app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
+           Slice 'api' depends on forbidden slice 'database'.
+           app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
 
       #{closing_note}
     TEXT

@@ -90,17 +90,20 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
     )
 
     expect(described_class.from_violation(internal_violation)).to have_attributes(
-      message: 'File dependency violation (forbidden file)',
-      details: "lib/api.rb:3:1 -> lib/database.rb   require 'database'\n" \
+      message: 'File dependency violation',
+      details: "File 'lib/api.rb' depends on forbidden file 'lib/database.rb'.\n" \
+               "lib/api.rb:3:1 -> lib/database.rb   require 'database'\n" \
                "lib/api.rb:7:5 -> lib/database.rb   require_relative( 'database' )"
     )
     expect(described_class.from_violation(external_violation)).to have_attributes(
-      message: 'External module dependency violation (module outside the allowlist)',
-      details: 'lib/api.rb -> faraday'
+      message: 'External module dependency violation',
+      details: "File 'lib/api.rb' depends on external module outside the allowlist 'faraday'.\n" \
+               'lib/api.rb -> faraday'
     )
     allowlist_violation = ArchUnit::FileDependencyViolation.new(dependency: internal)
-    expect(described_class.from_violation(allowlist_violation).message)
-      .to eq('File dependency violation (file outside the allowlist)')
+    expect(described_class.from_violation(allowlist_violation).details).to start_with(
+      "File 'lib/api.rb' depends on file outside the allowed target set 'lib/database.rb'.\n"
+    )
   end
 
   it 'keeps source text printable whatever its encoding and omits what is unknown' do
@@ -111,6 +114,7 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
     violation = ArchUnit::FileDependencyViolation.new(dependency:)
 
     expect(described_class.from_violation(violation).details).to eq(
+      "File 'lib/api.rb' depends on file outside the allowed target set 'lib/x.rb'.\n" \
       "lib/api.rb:1:1 -> lib/x.rb   #{binary.dump}\n" \
       "lib/api.rb:2:1 -> lib/x.rb   #{invalid.dump}\n" \
       'lib/api.rb:3 -> lib/x.rb'
@@ -129,10 +133,14 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
     )
 
     expect(described_class.from_violation(violation)).to have_attributes(
-      message: 'External module dependency violation (forbidden module)',
-      details: 'lib/café.rb:2:1 -> café   require "café"'
+      message: 'External module dependency violation',
+      details: "File 'lib/café.rb' depends on forbidden external module 'café'.\n" \
+               'lib/café.rb:2:1 -> café   require "café"'
     )
-    expect(described_class.from_violation(no_evidence).details).to eq('lib/café.rb -> café')
+    expect(described_class.from_violation(no_evidence).details).to eq(
+      "File 'lib/café.rb' depends on external module outside the allowlist 'café'.\n" \
+      'lib/café.rb -> café'
+    )
   end
 
   it 'formats each edge of a cycle with its references' do
@@ -143,11 +151,14 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
 
     expect(described_class.from_violation(violation)).to have_attributes(
       message: 'Circular dependency detected',
-      details: "lib/a.rb:1:1 -> lib/b.rb   require_relative 'b'\n" \
+      details: "Cycle: lib/a.rb -> lib/b.rb -> lib/a.rb.\n" \
+               "lib/a.rb:1:1 -> lib/b.rb   require_relative 'b'\n" \
                "lib/b.rb:2:3 -> lib/a.rb   require_relative 'a'"
     )
-    expect(described_class.from_violation(witness).message)
-      .to eq('Circular dependency detected (witness, not exhaustive)')
+    expect(described_class.from_violation(witness)).to have_attributes(
+      message: 'Circular dependency detected',
+      details: start_with("Cycle witness (not exhaustive): lib/a.rb -> lib/b.rb -> lib/a.rb.\n")
+    )
   end
 
   it 'keeps the user message and FileInfo evidence for custom violations' do
@@ -208,13 +219,12 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
 
     expect(described_class.from_violation(allowlist)).to have_attributes(
       message: 'Layer dependency violation',
-      details: <<~TEXT.chomp
-        api -> database (outside the allowlist of 'api')
-          app/api/orders.rb:2:1 -> app/database/orders.rb   require 'database/orders'
-      TEXT
+      details: "Layer 'api' depends on layer outside its allowlist 'database' via " \
+               "'app/api/orders.rb' -> 'app/database/orders.rb'.\n" \
+               "app/api/orders.rb:2:1 -> app/database/orders.rb   require 'database/orders'"
     )
     expect(described_class.from_violation(blocklist).details)
-      .to start_with('api -> database (forbidden layer)')
+      .to start_with("Layer 'api' depends on forbidden layer 'database' via ")
   end
 
   it 'formats forbidden slice dependency evidence' do
@@ -227,10 +237,8 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
 
     expect(described_class.from_violation(violation)).to have_attributes(
       message: 'Slice dependency violation',
-      details: <<~TEXT.chomp
-        api -> retrieval (forbidden dependency)
-          lib/api.rb:4:2 -> lib/retrieval.rb   Retrieval::Store
-      TEXT
+      details: "Slice 'api' depends on forbidden slice 'retrieval'.\n" \
+               'lib/api.rb:4:2 -> lib/retrieval.rb   Retrieval::Store'
     )
   end
 
@@ -242,7 +250,8 @@ RSpec.describe ArchUnit::Testing::ViolationFactory do
     )
 
     expect(described_class.from_violation(violation).details).to eq(
-      "services -> database (not allowed by the diagram)\n  lib/services.rb -> lib/database.rb"
+      "Slice 'services' has a dependency not allowed by the diagram on 'database'.\n" \
+      'lib/services.rb -> lib/database.rb'
     )
   end
 
