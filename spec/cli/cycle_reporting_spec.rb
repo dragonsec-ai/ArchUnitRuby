@@ -92,8 +92,8 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
       'cycle_reporting' => 'witness', 'type' => ArchUnit::CycleViolation.name
     )
     expect(invoke(*flag, format: 'text').last).to include(
-      "1. Circular dependency detected\n" \
-      "     Cycle witness (not exhaustive): a.rb -> b.rb -> a.rb.\n"
+      "1. Circular dependency detected\n     " \
+      "Cycle witness (not exhaustive): a.rb -> b.rb -> a.rb.\n"
     )
     @root.join('a.rb').write('# fixed')
     code, json = invoke(*flag)
