@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Skip the built-in tool folders `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`
+  only at the project root. Up to 1.2.0 they were skipped at any depth, so domain folders such as
+  `app/models/vendor` or `lib/gitlab/ci/build` were silently left out of every rule. Dot folders,
+  `node_modules` and `vendor/bundle` are still skipped at any depth. Newly analysed files can
+  reveal previously missed violations; `source_exclusions: ['vendor/']` restores the old scope for
+  one name.
 - Preserve Ruby identifier encodings in named-call rules and baseline identities. Binary-encoded
   calls no longer crash unrelated rules. Review and regenerate older non-ASCII named-call baseline
   entries; existing ASCII fingerprints remain valid.

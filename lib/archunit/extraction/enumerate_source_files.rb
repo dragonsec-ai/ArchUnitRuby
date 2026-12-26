@@ -11,6 +11,10 @@ require_relative '../common/fluentapi/check_options'
 module ArchUnit
   # Ruby-specific project discovery and source extraction.
   module Extraction
+    # Tool, dependency and output folders that hold no project source. Dot folders, node_modules and
+    # Bundler's vendor/bundle are skipped at any depth. The other names are skipped only at the
+    # project root (a leading `/` anchors them), so domain folders such as app/models/vendor or
+    # lib/gitlab/ci/build stay analysed.
     DEFAULT_EXCLUDED_DIRECTORIES = %w[
       .bundle
       .cache
@@ -19,14 +23,15 @@ module ArchUnit
       .ruby-lsp
       .svn
       .yardoc
-      build
-      coverage
-      dist
-      log
       node_modules
-      pkg
-      tmp
-      vendor
+      **/vendor/bundle
+      /build
+      /coverage
+      /dist
+      /log
+      /pkg
+      /tmp
+      /vendor
     ].freeze
     SourceDiscovery = Data.define(:root, :patterns, :files)
     private_constant :SourceDiscovery

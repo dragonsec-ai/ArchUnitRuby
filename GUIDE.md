@@ -47,6 +47,20 @@ On POSIX a literal backslash is legal in a name, but cannot be represented as an
 identifier. Rename that project root, or rename or exclude the affected source. Discovery reports
 an error rather than silently analyzing a different file.
 
+### Built-in exclusions
+
+Without `exclude_patterns:`, discovery skips folders that hold tools, dependencies or build output
+rather than project source:
+
+- at any depth: `.bundle`, `.cache`, `.git`, `.hg`, `.ruby-lsp`, `.svn`, `.yardoc`,
+  `node_modules` and Bundler's `vendor/bundle`;
+- at the project root only: `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`.
+
+Folders with those names deeper in the tree, such as `app/models/vendor` or `lib/gitlab/ci/build`,
+are analysed like any other source folder. Up to 1.2 these names were skipped at any depth; add
+`source_exclusions: ['vendor/']` (or a `vendor/` line in `.archignore`) to keep skipping a name
+everywhere.
+
 ### Project-wide exclusions
 
 Add a `.archignore` at the detected project root to keep generated or intentionally out-of-scope
