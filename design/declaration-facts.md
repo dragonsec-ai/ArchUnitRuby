@@ -8,7 +8,7 @@ dependency. No app, load path setup, reflection, or target configuration is eval
 
 Read Prism declarations once from an already parsed source. Keep each version of a namespace
 declaration, even when names coincide. The stable evidence key is project-relative file, line
-and byte column, not traversal order or the last file to reopen a constant. Record class vs
+and column, not traversal order or the last file to reopen a constant. Record class vs
 module, written constant path, bounded qualified name, enclosing lexical declarations, and
 `direct`, `conditional` or `dynamic` context. Context applies to the enclosing syntax, not to
 whether Ruby would have loaded a file. A method records its enclosing declaration site, not an

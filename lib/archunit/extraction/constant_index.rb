@@ -11,10 +11,12 @@ module ArchUnit
       Location = Data.define(:source, :line_number, :class_declaration)
       MAX_NAMESPACE_PASSES = 8
 
-      def initialize(analyses, profile: nil, rails_associations: false)
+      def initialize(analyses, profile: nil, rails_associations: false,
+                     extended_dependencies: false)
         @analyses = analyses
         @profile = profile
         @rails_associations = rails_associations
+        @literal_lookups = extended_dependencies
         @visitors = stabilized_visitors
         @definitions = definition_locations
         @namespaces = namespace_names(@visitors)
@@ -61,7 +63,9 @@ module ArchUnit
 
       def collect(namespace_names: nil)
         @analyses.to_h do |source, result|
-          visitor = ConstantVisitor.new(namespace_names:, rails_associations: @rails_associations)
+          visitor = ConstantVisitor.new(namespace_names:, rails_associations: @rails_associations,
+                                        comments: result.comments,
+                                        literal_lookups: @literal_lookups)
           visitor.visit(result.value)
           [source, visitor]
         end

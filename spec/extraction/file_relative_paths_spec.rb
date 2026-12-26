@@ -24,9 +24,15 @@ RSpec.describe 'bounded file-relative import expressions' do
     file
   end
 
-  def imports(code, profile: nil)
+  def imports(code, profile: nil, extended: false)
     file = source('app/api/request.rb', code)
-    ArchUnit::Extraction.extract_imports(file, project_root: @root, profile:)
+    ArchUnit::Extraction.extract_imports(file, project_root: @root, profile:,
+                                               extended_dependencies: extended)
+  end
+
+  def resolved_store(text, import_kind: :require)
+    have_attributes(resolved_path: File.join(@root, 'app/db/store.rb'), import_kind:,
+                    line_number: 1, end_line: 1, column: 1, text:)
   end
 
   [
@@ -40,11 +46,58 @@ RSpec.describe 'bounded file-relative import expressions' do
   ].each do |expression|
     it "resolves #{expression} without executing source" do
       result = imports("require #{expression}\n")
-      attributes = {
-        resolved_path: File.join(@root, 'app/db/store.rb'), import_kind: :require,
-        line_number: 1, end_line: 1
-      }
-      expect(result).to contain_exactly(have_attributes(attributes))
+      expect(result).to contain_exactly(resolved_store("require #{expression}"))
+    end
+  end
+
+  [
+    "File.join(__dir__, '../db/store')",
+    "::File.join(File.dirname(__FILE__), '..', 'db', 'store')",
+    "\"\#{__dir__}/../db/store\"",
+    "\"\#{File.dirname(__FILE__)}/../\#{'db'}/store\""
+  ].each do |expression|
+    it "resolves #{expression} only with extended dependencies" do
+      profile = ArchUnit::Extraction::ExtractionProfile.new
+      expect(imports("require #{expression}\n", profile:)).to be_empty
+      expect(profile.counters.fetch(:unresolved_imports)).to eq(1)
+      result = imports("require #{expression}\n", extended: true)
+      expect(result).to contain_exactly(resolved_store("require #{expression}"))
+    end
+  end
+
+  {
+    "Kernel.send(:require, 'app/db/store')" => :require,
+    "::Kernel.public_send(:require, 'app/db/store')" => :require,
+    "send('require_relative', '../db/store')" => :require_relative,
+    "__send__(:load, 'app/db/store.rb', true)" => :load
+  }.each do |expression, import_kind|
+    it "resolves the literal dispatch #{expression} only with extended dependencies" do
+      expect(imports("#{expression}\n")).to be_empty
+      result = imports("#{expression}\n", extended: true)
+      expect(result).to contain_exactly(resolved_store(expression, import_kind:))
+    end
+  end
+
+  it 'counts a literal dispatch of a computed path as unresolved and ignores other sends' do
+    profile = ArchUnit::Extraction::ExtractionProfile.new
+    code = "Kernel.send(:require, name)\nsend(:puts, 'app/db/store')\nsend(method, 'x')\nsend\n"
+    expect(imports(code, profile:, extended: true)).to be_empty
+    expect(profile.counters.fetch(:unresolved_imports)).to eq(1)
+  end
+
+  it 'ignores a public_send without a receiver, which cannot reach the private Kernel methods' do
+    code = "public_send(:require, 'app/db/store')\n" \
+           "public_send(:require_relative, '../db/store')\npublic_send(:load, 'app/db/store.rb')\n"
+    expect(imports(code, extended: true)).to be_empty
+  end
+
+  [false, true].each do |extended|
+    it "leaves a path with bytes invalid in its encoding unresolved (extended: #{extended})" do
+      profile = ArchUnit::Extraction::ExtractionProfile.new
+      code = "require_relative \"../db\\xff/store\"\nrequire File.join(__dir__, \"../db\\xff\")\n" \
+             "require \"\#{__dir__}/../db\\xff\"\n"
+      expect(imports(code, profile:, extended:)).to be_empty
+      expect(profile.counters.fetch(:unresolved_imports)).to eq(3)
     end
   end
 
@@ -77,7 +130,11 @@ RSpec.describe 'bounded file-relative import expressions' do
     "Custom.dirname(__FILE__) + '/../db/store'",
     "custom.dirname(__FILE__) + '/../db/store'",
     "Other::File.dirname(__FILE__) + '/../db/store'",
-    "File.join(__dir__, '../db/store')",
+    'File.join(__dir__, dynamic_path)',
+    "\"\#{base}/../db/store\"",
+    "\"\#{}/../db/store\"",
+    "\"\#{__dir__; __dir__}/../db/store\"",
+    '"#@dir/../db/store"',
     "File.expand_path('../db/store')",
     "File.expand_path('~/private', __dir__)",
     "File.expand_path('C:private', __dir__)",
@@ -91,9 +148,12 @@ RSpec.describe 'bounded file-relative import expressions' do
     "base + '/../db/store'"
   ].each do |expression|
     it "counts unsupported/unknown expression #{expression} as unresolved" do
-      profile = ArchUnit::Extraction::ExtractionProfile.new
-      expect(imports("base = __dir__\nrequire #{expression}\n", profile:)).to be_empty
-      expect(profile.counters.fetch(:unresolved_imports)).to eq(1)
+      [false, true].each do |extended|
+        profile = ArchUnit::Extraction::ExtractionProfile.new
+        code = "base = __dir__\nrequire #{expression}\n"
+        expect(imports(code, profile:, extended:)).to be_empty
+        expect(profile.counters.fetch(:unresolved_imports)).to eq(1)
+      end
     end
   end
 

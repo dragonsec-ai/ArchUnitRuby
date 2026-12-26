@@ -8,17 +8,27 @@ module ArchUnit
     private_constant :FILTER_TARGETS, :FILTER_MATCHING_MODES
 
     # An immutable regular-expression filter with its matching target and exclusions.
-    Filter = Data.define(:regexp, :target, :matching, :exclusions) do
-      def initialize(regexp:, target:, matching: :partial, exclusions: [])
+    # `pattern` keeps the user's glob or Regexp as written, for failure messages only;
+    # matching always uses `regexp`.
+    Filter = Data.define(:regexp, :target, :matching, :exclusions, :pattern) do
+      def initialize(regexp:, target:, matching: :partial, exclusions: [], pattern: nil)
         regexp = immutable_regexp(regexp)
         validate_member(target, FILTER_TARGETS, :target)
         validate_member(matching, FILTER_MATCHING_MODES, :matching)
         exclusions = immutable_exclusions(exclusions)
+        pattern = immutable_pattern(pattern)
 
         super
       end
 
       private
+
+      def immutable_pattern(value)
+        return if value.nil?
+        return value.dup.freeze if value.is_a?(String) || value.is_a?(Regexp)
+
+        raise ArgumentError, 'pattern must be nil, a String, or a Regexp'
+      end
 
       def immutable_regexp(value)
         raise ArgumentError, 'regexp must be a Regexp' unless value.is_a?(Regexp)

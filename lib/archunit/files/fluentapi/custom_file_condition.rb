@@ -30,6 +30,16 @@ module ArchUnit
           is_negated
         end
 
+        # @api private
+        def archunit_rule_description
+          phrases = Common::FluentApi::RulePhrases
+          phrases.description(
+            "#{phrases.subject('files', subject_filters)} " \
+            "#{is_negated ? 'should not' : 'should'} adhere to '#{message}'",
+            subject_filters
+          )
+        end
+
         private
 
         def validate_mood(value)

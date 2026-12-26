@@ -50,7 +50,7 @@ RSpec.describe ArchUnit::CLI do
     code, output, errors = invoke('check')
 
     expect(code).to eq(0)
-    expect(output).to include('[passed] API stays out of storage', 'Because: Keep storage private')
+    expect(output).to include('[passed] API stays out of storage', 'Because:  Keep storage private')
     expect(errors).to eq('')
   end
 
@@ -67,7 +67,10 @@ RSpec.describe ArchUnit::CLI do
     expect(rule['violations'].first).to include(
       'type' => 'ArchUnit::Files::Assertion::FileDependencyViolation',
       'message' => 'File dependency violation',
-      'details' => include('app/api/request.rb', 'app/db/settings.rb')
+      'details' => start_with(
+        "File 'app/api/request.rb' depends on forbidden file 'app/db/settings.rb'.\n" \
+        "app/api/request.rb:1:1 -> app/db/settings.rb   require_relative '../db/settings'"
+      )
     )
   end
 
@@ -76,8 +79,62 @@ RSpec.describe ArchUnit::CLI do
     code, output, errors = invoke
 
     expect(code).to eq(1)
-    expect(output).to include('File dependency violation', 'depends on forbidden file')
+    expect(output).to include(<<~TEXT)
+      [failed] API stays out of storage
+        Rule:     files in path 'app/api/**' should not depend on files in path 'app/db/**'
+        Because:  Keep storage private
+        Compiled: 'app/api/**' = /\\Aapp\\/api(?:\\/.*)?\\z/
+                  'app/db/**' = /\\Aapp\\/db(?:\\/.*)?\\z/
+        1. File dependency violation
+           File 'app/api/request.rb' depends on forbidden file 'app/db/settings.rb'.
+           app/api/request.rb:1:1 -> app/db/settings.rb   require_relative '../db/settings'
+
+      #{ArchUnit::Testing::FailureFormatter::CLOSING_NOTE}
+    TEXT
+    expect(output.scan('Architecture rules record').length).to eq(1)
     expect(errors).to eq('')
+  end
+
+  it 'numbers violations per rule and closes a failed run with one note after every rule' do
+    File.write(@config, <<~RUBY)
+      rule 'API stays out of storage' do
+        project_files.in_path('app/api/**').should_not.depend_on_files.in_path('app/db/**')
+      end
+      rule 'Storage stays out of the API' do
+        project_files.in_path('app/db/**').should_not.depend_on_files.in_path('app/api/**')
+      end
+      rule('Services exist') { project_files.in_path('app/services/**').should.have_no_cycles }
+    RUBY
+    File.write(File.join(@root, 'app/api/request.rb'), "require_relative '../db/settings'")
+    File.write(File.join(@root, 'app/db/settings.rb'), "require_relative '../api/request'")
+    code, output, = invoke
+    note = ArchUnit::Testing::FailureFormatter::CLOSING_NOTE
+
+    expect(code).to eq(1)
+    expect(output).to include(<<~TEXT)
+        1. File dependency violation
+           File 'app/db/settings.rb' depends on forbidden file 'app/api/request.rb'.
+           app/db/settings.rb:1:1 -> app/api/request.rb   require_relative '../api/request'
+      [failed] Services exist
+    TEXT
+    expect(output).to include(
+      "  1. Empty test: no file matches 'app/services/**' (the files this rule checks), so it " \
+      "checks nothing.\n     This check is deliberate:",
+      'with ArchUnit::CheckOptions.new(allow_empty_tests: true) ' \
+      "(CLI: rule(\"Services exist\", allow_empty_tests: true)).\n\n#{note}\nAnalysis: available"
+    )
+    expect(output.scan(/^  1\. /).length).to eq(3)
+    expect(output.scan(note).length).to eq(1)
+    expect(json_check.last.to_s).not_to include('Architecture rules record', 'Rule:')
+  end
+
+  it 'prints no closing note when every failure is an empty test' do
+    File.write(@config, "rule('Empty') { project_files.in_path('app/x/**').should.have_no_cycles }")
+    code, output, = invoke
+
+    expect(code).to eq(1)
+    expect(output).to include('1. Empty test')
+    expect(output).not_to include('Architecture rules record')
   end
 
   it 'preserves import-only defaults and explicitly opts into conditional constant references' do
@@ -95,6 +152,110 @@ RSpec.describe ArchUnit::CLI do
 
     expect(code).to eq(1)
     expect(payload.dig('rules', 0, 'violations', 0, 'type')).to eq('ArchUnit::Common::Assertion::EmptyTestViolation')
+    expect(payload.dig('rules', 0, 'violations', 0, 'details')).to end_with(
+      'ArchUnit::CheckOptions.new(allow_empty_tests: true) ' \
+      '(CLI: rule("typo", allow_empty_tests: true)).'
+    )
+  end
+
+  it 'allows an empty selection for one configured rule only' do
+    File.write(@config, <<~RUBY)
+      rule('not yet', allow_empty_tests: true) { project_files.in_path('absent/**').should.have_no_cycles }
+      rule('typo') { project_files.in_path('absent/**').should.have_no_cycles }
+    RUBY
+    code, output, = invoke
+
+    expect(code).to eq(1)
+    expect(output).to include("[passed] not yet\n", "[failed] typo\n")
+    File.write(@config, <<~RUBY)
+      rule('typo', allow_empty_tests: 'yes') { project_files.should.have_no_cycles }
+    RUBY
+    code, payload = json_check
+    expect(code).to eq(2)
+    expect(payload.dig('error', 'message'))
+      .to eq("Rule 'typo': allow_empty_tests must be true or false")
+  end
+
+  it 'follows File.join and literal send imports only with --extended-dependencies' do
+    join = "File.join(__dir__, '../db/settings')"
+    File.write(File.join(@root, 'app/api/request.rb'), "require #{join}\n")
+    File.write(File.join(@root, 'app/api/sent.rb'), "send(:require_relative, '../db/settings')\n")
+    code, payload = json_check
+    expect(code).to eq(0)
+    expect(payload).not_to have_key('extended_dependencies')
+    expect(payload.dig('analysis', 'scopes', 0)).not_to have_key('extended_dependencies')
+
+    code, payload = json_check('--extended-dependencies')
+    expect(code).to eq(1)
+    expect(payload).to include('extended_dependencies' => true)
+    expect(payload.dig('analysis', 'scopes', 0)).to include('extended_dependencies' => true)
+    details = payload.dig('rules', 0, 'violations').map { |violation| violation['details'] }
+    expect(details).to eq(
+      ["File 'app/api/request.rb' depends on forbidden file 'app/db/settings.rb'.\n" \
+       "app/api/request.rb:1:1 -> app/db/settings.rb   require #{join}",
+       "File 'app/api/sent.rb' depends on forbidden file 'app/db/settings.rb'.\n" \
+       "app/api/sent.rb:1:1 -> app/db/settings.rb   send(:require_relative, '../db/settings')"]
+    )
+    expect(invoke('check', '--extended-dependencies')[1])
+      .to include('Extended dependencies: enabled')
+  end
+
+  it 'fails, not errors, for custom violations whose message needs arguments or raises' do
+    File.write(@config, <<~RUBY)
+      rule('custom') do
+        Class.new do
+          include ArchUnit::Checkable
+          define_method(:perform_check) do |_options|
+            localized = Class.new(ArchUnit::Violation) { def message(locale) = locale }
+            raising = Class.new(ArchUnit::Violation) { def message = raise('unavailable') }
+            [localized.new, raising.new]
+          end
+        end.new
+      end
+    RUBY
+
+    code, output, errors = invoke('check')
+    expect([code, errors]).to eq([1, ''])
+    expect(output).to include('[failed] custom', 'It has no printable fields.')
+    code, payload = json_check
+    expect(code).to eq(1)
+    expect(payload.dig('summary', 'violation_count')).to eq(2)
+  end
+
+  it 'checks a custom Checkable that defines its own rule_description' do
+    File.write(@config, <<~RUBY)
+      rule('custom') do
+        Class.new do
+          include ArchUnit::Checkable
+          def rule_description = 'services must be small'
+          private
+          def perform_check(_options) = []
+        end.new
+      end
+    RUBY
+    code, output, = invoke
+
+    expect(code).to eq(0)
+    expect(output).to include("[passed] custom\n")
+    expect(output).not_to include('Rule:')
+  end
+
+  it 'reports a module name written in another encoding' do
+    File.write(@config, <<~RUBY)
+      rule('no gems in api') do
+        project_files.in_path('app/api/**').should_not.depend_on_external_modules.matching('*')
+      end
+    RUBY
+    File.binwrite(File.join(@root, 'app/api/request.rb'),
+                  "# encoding: iso-8859-1\nrequire \"caf\xE9\"\n".b)
+    code, output, = invoke
+    json_code, payload = json_check
+
+    expect([code, json_code]).to eq([1, 1])
+    sentence = "File 'app/api/request.rb' depends on forbidden external module 'café'."
+    location = 'app/api/request.rb:2:1 -> café   require "café"'
+    expect(output).to include("#{sentence}\n     #{location}")
+    expect(payload.dig('rules', 0, 'violations', 0, 'details')).to eq("#{sentence}\n#{location}")
   end
 
   it 'requires an explicit Rails helper opt-in and reports it in JSON' do
@@ -225,7 +386,10 @@ RSpec.describe ArchUnit::CLI do
   it 'handles help and version without loading configuration' do
     File.write(@config, "raise 'Do not load configuration for informational commands'")
 
-    expect(invoke('--help')[0..1]).to match([0, include('Usage:', '--dependency-analysis')])
+    expect(invoke('--help')[0..1]).to match(
+      [0, include('Usage:', '--dependency-analysis', '--cycle-reporting MODE',
+                  'File cycles: exhaustive (default),', '--[no-]extended-dependencies')]
+    )
     expect(invoke('--version')[0..1]).to eq([0, "#{ArchUnit::VERSION}\n"])
   end
 

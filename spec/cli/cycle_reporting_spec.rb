@@ -46,6 +46,34 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
     expect(@debt.binread).to eq(bytes)
   end
 
+  it 'reports the shortest cycle through each file on request' do
+    code, json = invoke('--cycle-reporting', 'shortest')
+    expect(code).to eq(1)
+    # a -> b -> a and a -> c -> a; a -> b -> c -> a is the shortest cycle through no file.
+    details = json.dig('rules', 0, 'violations').map { |violation| violation['details'].lines }
+    expect(details.map(&:first)).to eq(
+      ["Cycle: a.rb -> b.rb -> a.rb.\n", "Cycle: a.rb -> c.rb -> a.rb.\n"]
+    )
+    expect(details.map { |lines| lines.drop(1).map { |line| line[/\A\S+/] } }).to eq(
+      [%w[a.rb:1:1 b.rb:2:1], %w[a.rb:2:1 c.rb:1:1]]
+    )
+    expect(json).not_to have_key('cycle_reporting')
+  end
+
+  it 'does not let shortest reporting hide new cycles from a baseline' do
+    shortest = %w[--cycle-reporting shortest]
+    @root.join('a.rb').write("require_relative 'b'")
+    @root.join('c.rb').write("require_relative 'b'")
+    expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
+    bytes = @debt.binread
+    @root.join('a.rb').write("require_relative 'b'\nrequire_relative 'c'")
+    expect(invoke(*shortest).last.dig('summary', 'violation_count')).to eq(2)
+    code, json = invoke('--baseline', @debt.to_s)
+    expect(code).to eq(1)
+    expect(json['baseline']).to include('accepted_count' => 2, 'new_count' => 1, 'stale_count' => 0)
+    expect(@debt.binread).to eq(bytes)
+  end
+
   it 'labels samples as witnesses in text and additive JSON without changing the failed exit' do
     code, json = invoke(*flag)
     expect(code).to eq(1)
@@ -54,47 +82,53 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
     expect(json.dig('rules', 0, 'violations', 0)).to include(
       'cycle_reporting' => 'witness', 'type' => ArchUnit::CycleViolation.name
     )
-    expect(invoke(*flag, format: 'text').last).to include('Cycle witness (not exhaustive)')
+    expect(invoke(*flag, format: 'text').last).to include(
+      "1. Circular dependency detected\n     " \
+      "Cycle witness (not exhaustive): a.rb -> b.rb -> a.rb.\n"
+    )
     @root.join('a.rb').write('# fixed')
     code, json = invoke(*flag)
     expect(code).to eq(0)
     expect(json.dig('summary', 'violation_count')).to eq(0)
   end
 
-  it 'fails before reading config, accepting debt, or touching baseline output' do
-    @config.write("raise 'config must not be loaded'")
-    @debt.write('unchanged')
-    [
-      invoke(*flag, '--baseline', @debt.to_s),
-      invoke(*flag, '--output', @debt.to_s, '--force', command: 'baseline')
-    ].each do |code, json|
-      expect(code).to eq(2)
-      expect(json.dig('error', 'message')).to include('incompatible with baselines')
-    end
-    expect(@debt.read).to eq('unchanged')
-  end
-
-  it 'also refuses a witness returned by a custom Checkable with local options' do
-    expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
-    bytes = @debt.binread
-    @config.write(<<~RUBY)
-      rule('cycles') do
-        delegate = project_files.should.have_no_cycles
-        Class.new do
-          include ArchUnit::Checkable
-          define_method(:perform_check) do |_options|
-            delegate.check(ArchUnit::CheckOptions.new(cycle_reporting: :witness))
-          end
-        end.new
+  %w[witness shortest].each do |mode|
+    it "rejects #{mode} before reading config, accepting debt, or touching baseline output" do
+      @config.write("raise 'config must not be loaded'")
+      @debt.write('unchanged')
+      [
+        invoke('--cycle-reporting', mode, '--baseline', @debt.to_s),
+        invoke('--cycle-reporting', mode, '--output', @debt.to_s, '--force', command: 'baseline')
+      ].each do |code, json|
+        expect(code).to eq(2)
+        expect(json.dig('error', 'message')).to include("cycle #{mode} reporting is incompatible")
       end
-    RUBY
-    calls = [invoke('--baseline', @debt.to_s),
-             invoke('--output', @debt.to_s, '--force', command: 'baseline')]
-    calls.each do |code, json|
-      expect(code).to eq(2)
-      expect(json.dig('error', 'message')).to include('incompatible with baselines')
+      expect(@debt.read).to eq('unchanged')
     end
-    expect(@debt.binread).to eq(bytes)
+
+    it "also refuses #{mode} cycles returned by a custom Checkable with local options" do
+      expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
+      bytes = @debt.binread
+      @config.write(<<~RUBY)
+        rule('cycles') do
+          delegate = project_files.should.have_no_cycles
+          Class.new do
+            include ArchUnit::Checkable
+            define_method(:perform_check) do |_options|
+              delegate.check(ArchUnit::CheckOptions.new(cycle_reporting: :#{mode}))
+            end
+          end.new
+        end
+      RUBY
+      [
+        invoke('--baseline', @debt.to_s),
+        invoke('--output', @debt.to_s, '--force', command: 'baseline')
+      ].each do |code, json|
+        expect(code).to eq(2)
+        expect(json.dig('error', 'message')).to include("cycle #{mode} reporting is incompatible")
+      end
+      expect(@debt.binread).to eq(bytes)
+    end
   end
 
   it 'rejects unsupported modes and witness options on non-check commands' do

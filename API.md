@@ -66,9 +66,12 @@ keys such as `{ in_folder: 'generated', with_name: '*_spec.rb' }`.
 Every completed rule implementing `ArchUnit::Checkable` supports `.because(reason)`. Append it
 after all selectors and modifiers to get a distinct frozen rule of the same type, with a trimmed,
 immutable `rationale` string. Non-string or blank reasons raise `ArgumentError`. The original rule,
-violations, graph cache, and `check` options are unchanged. The shared result formatter adds
-`Because: ...` exactly once to failed framework-neutral, RSpec, and Minitest assertions, including
-failed negated RSpec expectations. Successful assertions and raw violation formatting omit it.
+violations, graph cache, and `check` options are unchanged. The shared result formatter prints
+`Because: ...` exactly once in the header of failed framework-neutral, RSpec, and Minitest
+assertions, including failed negated RSpec expectations: after the `Rule:` line and before the
+violations. Successful assertions and raw violation formatting omit it. Unreleased: a rule refined
+after `.because(...)`, for example with another `.in_folder(...)`, `.matching(...)` or
+`.layer(...)`, keeps the reason; released versions drop it.
 
 Start with `ArchUnit.project_files(project_locator = nil)`; `ArchUnit.files` is its short alias.
 Without a locator, ArchUnitRuby searches upward for a `Gemfile` or gemspec.
@@ -135,9 +138,14 @@ Negated dependency rules are blocklists: matching dependencies become violations
 
 Cycle projection uses iterative traversals. By default, it enumerates all elementary cycles; dense
 graphs can have exponentially many results. To report one reproducible closed path per cyclic group,
-pass `CheckOptions.new(cycle_reporting: :witness)` to the check. Both modes decide whether the
-entire selected file graph is acyclic; the witness list is not a count of all paths.
-`CycleViolation#witness?` distinguishes a witness from an exhaustive result (1.2+).
+pass `CheckOptions.new(cycle_reporting: :witness)` to the check. Unreleased:
+`cycle_reporting: :shortest` reports, for each file on a cycle, the shortest cycle through it, found
+by a breadth-first search inside the file's strongly connected group and ignoring self-dependencies.
+A cycle shared by several files is reported once, starting at the file whose path sorts first;
+shorter cycles come first. Every file on a cycle appears in that report, which lists at most one
+cycle per file. Every mode decides whether the entire selected file graph is acyclic; only the
+exhaustive list contains all paths. `CycleViolation#witness?` distinguishes a witness from the
+other results (1.2+).
 
 <a id="named-method-calls"></a>
 
@@ -155,7 +163,9 @@ Implicit sends in compound assignments, `receiver.()`, and targets of `send` or 
 are not inferred. Neither alias expansion nor runtime receiver types are checked.
 
 CLI violations add a `call` object with `file`, `name`, `receiver` (`bare`, `self` or
-`explicit`), `safe_navigation`, and one-based `line` and byte `column` of the call token.
+`explicit`), `safe_navigation`, and one-based `line` and `column` of the call token. Unreleased:
+the column counts characters, as editors do, and not a byte order mark; released versions count
+bytes.
 The `source_calls` analysis scope has no dependency counts. A baseline matches occurrences by
 file, method name, receiver form and safe-navigation flag, not receiver identity or line number.
 It accepts at most the previously recorded number of matching calls.
@@ -346,6 +356,18 @@ ArchUnit.assert_passes(rule) # Framework-neutral
 Use `ArchUnit.format_violations` or `ArchUnit::ResultFactory` when integrating with another test
 framework or command-line interface.
 
+Unreleased: a failed assertion's message has a header, numbered violations, and a closing note.
+The header has `Rule:` (a sentence describing a built-in rule with its patterns as written; custom
+`Checkable`s print none), `Because:` (the rationale), and `Compiled:` (each glob with the regular
+expression it compiled to). The sentence comes from an `@api private` method and is not part of
+the compatibility contract. Dependency and cycle details list each reference as
+`path:line:column -> target   source as written`, or `source -> target` when no location is
+recorded; layer and slice details put these lines under a `from -> to` heading. The one-line
+closing note, printed when at least one violation is not an `EmptyTestViolation`, says that
+architecture rules record deliberate design decisions. `format_violations` has no rule, so it
+prints no header. Colors: a non-empty `NO_COLOR` disables them; otherwise `FORCE_COLOR` enables
+them unless it is `0` or `false`; otherwise `TERM=dumb` or a non-terminal output disables them.
+
 <a id="check-options"></a>
 
 ## Check options and logging
@@ -370,7 +392,8 @@ violations = rule.check(options)
 ~~~
 
 Zero selected subjects produce `EmptyTestViolation` by default. Set `allow_empty_tests: true` only
-when an empty scope is intentionally valid. Set `clear_cache: true` after modifying the analyzed
+when an empty scope is intentionally valid; a CLI configuration sets it per rule with
+`rule('name', allow_empty_tests: true) { ... }` (unreleased). Set `clear_cache: true` after modifying the analyzed
 project during one process. `load_paths` adds project-contained source roots without evaluating
 gemspecs or running application code.
 
@@ -384,6 +407,19 @@ string `+`, `File.dirname(absolute_expression)` and `File.expand_path(path, abso
 reads or arbitrary calls; the completed result may be assigned to a local. No source is evaluated.
 Source-local core overrides/reflection disable affected inference; arbitrary cross-file core
 monkey-patching is not modeled. See the [resolution guide](GUIDE.md#analysis) for exact limits.
+
+Unreleased: `extended_dependencies: true` (CLI `--extended-dependencies`) also resolves
+`File.join` of supported operands, double-quoted interpolation whose parts are literals or
+supported operands, and a literal `send` or `__send__` (or `public_send` with a `Kernel` receiver)
+of `require`, `require_relative` or `load`, recorded with the sent method's import kind. With
+`dependency_analysis: :imports_and_constants`, literal `Object.const_get('A::B')`,
+`Owner.const_get(:B)` and `'A::B'.constantize` (or `safe_constantize`) also count as constant
+references. A computed `const_get` inheritance flag is not resolved, and literal `false` disables
+the top-level fallback for `Module` and `Kernel`. These edges can reveal previously missed violations,
+so the option is off by default
+and the default graph is unchanged. It is immutable, validated and part of graph-cache identity;
+an enabled CLI scope has its own baseline identity and adds `extended_dependencies: true` to its
+analysis scope and to the JSON report.
 
 Since 1.1, `rails_imports: true` separately opts into implicit/`self.require_dependency`
 calls. Accepted paths use the same literal/local/static contract, and edges use
@@ -428,8 +464,12 @@ inferred as new declaration owners.
 Expanded edges include `:constant_reference` in `import_kinds` and retain `DependencyEvidence` with
 names and source lines in `edge.evidence` and JSON reports. An import and a constant use supporting
 the same file pair merge into one edge. Import-only edge evidence stays empty for compatibility;
-`ArchUnit::Extraction.extract_imports` retains import call locations in both modes. The analysis
-mode participates in graph-cache identity, and `clear_cache: true` rebuilds the symbol index.
+`ArchUnit::Extraction.extract_imports` retains import call locations in both modes. Unreleased:
+`DependencyEvidence` and `ResolvedImport` also expose, for failure messages, the one-based
+character `column` (as editors count; a byte order mark does not count) and the source `text` as
+written, without comments; both are `nil` when unknown. They are not members, so equality, `hash`,
+`to_h` and JSON reports are unchanged. The analysis mode participates in graph-cache identity, and
+`clear_cache: true` rebuilds the symbol index.
 
 ### Semantic boundaries
 
@@ -513,12 +553,15 @@ format option applies to init/check/explain and errors; help/version remain plai
 `project_root`, `config_path`, `dependency_analysis`, `rails_imports`, `load_paths`, `source_exclusions`,
 `status`, `rules`, `analysis`, and `summary`. The new settings/diagnostics are additive schema-1 fields.
 With `check --cycle-reporting witness`, the report adds `cycle_reporting: "witness"` at the top
-level and on each witness violation. The default (`exhaustive`) omits these fields. The summary
-counts reported violations, not all possible cycles. Witness mode cannot generate or use a baseline.
+level and on each witness violation. The default (`exhaustive`) and `shortest` (unreleased) omit
+these fields. The summary counts reported violations, not all possible cycles. Witness mode cannot
+generate or use a baseline. With `check --extended-dependencies` (unreleased), the report adds
+`extended_dependencies: true`.
 Rule entries carry `name`, nullable `rationale`, `status`, `analysis`, and `violations`;
 each violation carries its `type`,
-shared formatter `message`, and `details`. Summary counts describe completed/listed rules and their
-violations; an analysis error may stop later rules, so a partial summary is never a pass. An error
+shared formatter `message`, and `details`. Text output adds the rule header and, once per failed
+run, the closing note; JSON carries neither. Summary counts describe completed/listed rules and
+their violations; an analysis error may stop later rules, so a partial summary is never a pass. An error
 adds `error.type`, `error.message`, and nullable `error.rule_name`; a `SourceParseError` also adds
 `error.diagnostics` with path, one-based line/column, and message. Messages/details are for people,
 not stable violation fingerprints. The CLI implementation classes are not a new fluent API.
@@ -595,7 +638,9 @@ Schema-1 CLI output adds `baseline` metadata. During check it contains `status: 
 `accepted_count`, `new_count`, `stale_count` and `stale_entries`; every raw violation retains its
 original type/message/details and adds `baseline.status` (`accepted` / `new`) and nullable
 `baseline.fingerprint`. Per-rule status can be `accepted`. Existing summary violation counts remain
-raw counts, not just new debt. Invalid input/IO/analysis exits 2, new/stale debt exits 1. Atomic
+raw counts, not just new debt. Invalid input/IO/analysis exits 2, new/stale debt exits 1.
+Baseline creation and checking both require exhaustive cycle reporting (the default). The
+`shortest` and `witness` modes are rejected because either could hide new cycle paths. Atomic
 creation uses a same-directory hard link (unsupported filesystems fail closed); force replacement
 uses rename after rejecting non-regular paths. Concurrent hostile filesystem mutation is outside
 this library's isolation guarantees. Do not blindly regenerate baselines in CI.

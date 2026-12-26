@@ -10,6 +10,25 @@ RSpec.describe ArchUnit::Common::FluentApi::CheckOptions do
       .to raise_error(ArgumentError, 'rails_associations must be true or false')
   end
 
+  it 'keeps extended dependencies separately opt-in and boolean' do
+    options = described_class.new
+    expect(options).not_to be_extended_dependencies
+    expect(options.with(extended_dependencies: true)).to be_extended_dependencies
+    expect(options.with(dependency_analysis: :imports_and_constants, rails_imports: true,
+                        rails_associations: true)).not_to be_extended_dependencies
+    expect { described_class.new(extended_dependencies: 'yes') }
+      .to raise_error(ArgumentError, 'extended_dependencies must be true or false')
+  end
+
+  it 'reports every file cycle by default and the shortest or a witness on request' do
+    expect(described_class.new.cycle_reporting).to eq(:exhaustive)
+    %i[exhaustive shortest witness].each do |mode|
+      expect(described_class.new(cycle_reporting: mode).cycle_reporting).to eq(mode)
+    end
+    expect { described_class.new(cycle_reporting: :all) }
+      .to raise_error(ArgumentError, 'cycle_reporting must be :exhaustive, :shortest or :witness')
+  end
+
   it 'defaults to strict empty tests with logging disabled and cache reuse' do
     options = described_class.new
 

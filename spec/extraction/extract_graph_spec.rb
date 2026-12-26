@@ -73,6 +73,30 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
         import_kinds: [:require_relative]
       )
     )
+    locations = dependencies.first.reference_locations
+    expect(locations.map { |item| [item.line_number, item.column, item.text] })
+      .to eq([[1, 1, "require_relative 'target'"], [2, 1, "require_relative 'target'"]])
+  end
+
+  it 'counts columns in characters, without a byte order mark, and drops comments from text' do
+    create_file('lib/bom.rb', "﻿require_relative 'target'\n")
+    create_file('lib/accent.rb', "x = 'é'; require_relative 'target'\n")
+    latin = "# encoding: iso-8859-1\nx = 'caf\xE9'; require_relative 'target'\n".b
+    create_file('lib/latin.rb', latin)
+    create_file('lib/multi.rb', "require_relative( # é\n  'target' # =)\n)\n")
+    create_file('lib/target.rb')
+
+    locations = extract.reject { |edge| edge.source == edge.target }.to_h do |edge|
+      locations = edge.reference_locations.map { |item| [item.line_number, item.column, item.text] }
+      [edge.source, locations]
+    end
+
+    expect(locations).to eq(
+      'lib/bom.rb' => [[1, 1, "require_relative 'target'"]],
+      'lib/accent.rb' => [[1, 10, "require_relative 'target'"]],
+      'lib/latin.rb' => [[2, 13, "require_relative 'target'"]],
+      'lib/multi.rb' => [[1, 1, "require_relative( \n  'target' \n)"]]
+    )
   end
 
   it 'merges a real self-dependency into the synthetic self-edge' do

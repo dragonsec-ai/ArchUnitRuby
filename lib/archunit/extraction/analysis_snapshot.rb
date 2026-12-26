@@ -20,6 +20,7 @@ module ArchUnit
           rails_imports: options.rails_imports, load_paths: options.load_paths
         }
         settings[:rails_associations] = true if options.rails_associations?
+        settings[:extended_dependencies] = true if options.extended_dependencies?
         build(root, patterns, settings, graph_counters(options, counters), status)
       end
 

@@ -57,8 +57,11 @@ module ArchUnit
 
     def indexed_edges(analyses, options, profile)
       ExtractionProfile.measure(profile, :constant_indexing) do
-        ConstantIndex.new(analyses, profile:, rails_associations: options.rails_associations?)
-                     .edges(include_constants: options.constant_references?)
+        index = ConstantIndex.new(
+          analyses, profile:, rails_associations: options.rails_associations?,
+                    extended_dependencies: options.extended_dependencies?
+        )
+        index.edges(include_constants: options.constant_references?)
       end
     end
     private_class_method :indexed_edges
@@ -95,15 +98,19 @@ module ArchUnit
     end
     private_class_method :internal_target_index
 
+    # Without constant or association analysis, the import's location is kept outside `evidence`,
+    # so the graph stays as in 1.2 while failure messages can still point at the import.
     def dependency_edge(source, import, internal_targets, include_evidence:)
       target = import.resolved_path && internal_targets[canonical_path(import.resolved_path)]
+      located = [import_evidence(source, import)]
 
       Common::Extraction::Edge.new(
         source: source,
         target: target || import.module_name,
         external: target.nil?,
         import_kinds: [import.import_kind],
-        evidence: include_evidence ? [import_evidence(source, import)] : []
+        evidence: include_evidence ? located : [],
+        reference_locations: located
       )
     end
     private_class_method :dependency_edge
@@ -111,7 +118,8 @@ module ArchUnit
     def import_evidence(source, import)
       Common::Extraction::DependencyEvidence.new(
         source:, kind: import.import_kind, name: import.module_name,
-        line_number: import.line_number, end_line: import.end_line
+        line_number: import.line_number, end_line: import.end_line,
+        column: import.column, text: import.text
       )
     end
     private_class_method :import_evidence

@@ -6,10 +6,18 @@ module ArchUnit
     # ANSI colour helpers that degrade to plain text outside capable terminals.
     class ColorUtils
       RESET = "\e[0m"
+      FORCE_COLOR_OFF = %w[0 false].freeze
+      private_constant :FORCE_COLOR_OFF
 
       class << self
+        # NO_COLOR (non-empty) wins; then FORCE_COLOR (on unless 0 or false); then TERM=dumb;
+        # otherwise colour only for a terminal.
         def supported?(output: $stdout, environment: ENV)
           return false unless environment['NO_COLOR'].to_s.empty?
+
+          force = environment['FORCE_COLOR']
+          # Compared as bytes: an environment value need not be valid in any encoding.
+          return !FORCE_COLOR_OFF.include?(force.b.strip.downcase) unless force.nil?
           return false if environment['TERM'] == 'dumb'
 
           output.respond_to?(:tty?) && output.tty?

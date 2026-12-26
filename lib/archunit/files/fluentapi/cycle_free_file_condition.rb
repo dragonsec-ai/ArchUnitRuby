@@ -27,6 +27,12 @@ module ArchUnit
           freeze
         end
 
+        # @api private
+        def archunit_rule_description
+          phrases = Common::FluentApi::RulePhrases
+          phrases.description("#{phrases.subject('files', filters)} should have no cycles", filters)
+        end
+
         private
 
         def perform_check(options)
@@ -42,12 +48,16 @@ module ArchUnit
 
         def cycle_violations(internal_edges, nodes, options)
           edges = edges_within(internal_edges, nodes)
+          Assertion.gather_cycle_violations(cycle_paths(edges, options.cycle_reporting),
+                                            reporting: options.cycle_reporting)
+        end
+
+        def cycle_paths(edges, reporting)
           projection = Common::Projection
-          if options.cycle_reporting == :witness
-            witnesses = projection.project_cycle_witnesses(edges)
-            Assertion.gather_cycle_violations(witnesses, witness: true)
-          else
-            Assertion.gather_cycle_violations(projection.project_cycles(edges))
+          case reporting
+          when :witness then projection.project_cycle_witnesses(edges)
+          when :shortest then projection.project_shortest_cycles(edges)
+          else projection.project_cycles(edges)
           end
         end
 

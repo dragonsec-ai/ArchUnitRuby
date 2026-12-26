@@ -9,16 +9,18 @@ module ArchUnit
       private
 
       def slice_dependency(violation)
-        relationship = if violation.rule == :contain_dependency
-                         'depends on forbidden slice'
-                       else
-                         'has a dependency not allowed by the diagram on'
-                       end
+        sentence = "Slice #{quoted(violation.source_slice)} #{slice_relationship(violation)} " \
+                   "#{quoted(violation.target_slice)}."
         TestViolation.new(
           message: 'Slice dependency violation',
-          details: "Slice '#{violation.source_slice}' #{relationship} " \
-                   "'#{violation.target_slice}'."
+          details: sentence_with_locations(sentence, violation.dependency)
         )
+      end
+
+      def slice_relationship(violation)
+        return 'depends on forbidden slice' if violation.rule == :contain_dependency
+
+        'has a dependency not allowed by the diagram on'
       end
     end
   end

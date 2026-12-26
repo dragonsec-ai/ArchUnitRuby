@@ -24,6 +24,7 @@ module ArchUnit
           'source_exclusions' => scope[:effective_source_exclusions]
         }
         context['rails_associations'] = true if scope[:rails_associations]
+        context['extended_dependencies'] = true if scope[:extended_dependencies]
         context
       end
 

@@ -12,9 +12,12 @@ module ArchUnit
       MAX_BYTES = 16_384
       private_constant :MAX_DEPTH, :MAX_BYTES
 
-      def initialize(source_path:, syntax_tree: nil, source_policy: nil)
+      # @param extended_dependencies [Boolean] also fold interpolated strings and File.join
+      def initialize(source_path:, syntax_tree: nil, source_policy: nil,
+                     extended_dependencies: false)
         @source_path = source_path&.to_s
         @policy = source_policy || ImportSourcePolicy.new(syntax_tree)
+        @extended = extended_dependencies
       end
 
       def resolve(node, depth = 0)
@@ -35,6 +38,22 @@ module ArchUnit
         when Prism::StringNode then node.unescaped
         when Prism::SourceFileNode then @source_path
         when Prism::CallNode then resolve_call(node, depth)
+        when Prism::InterpolatedStringNode then interpolate(node, depth) if @extended
+        end
+      end
+
+      # "#{__dir__}/x": interpolating a String does not dispatch, so only the parts need folding.
+      def interpolate(node, depth)
+        values = node.parts.map { |part| interpolated_part(part, depth) }
+        values.join unless values.any?(&:nil?)
+      end
+
+      def interpolated_part(part, depth)
+        case part
+        when Prism::StringNode then part.unescaped
+        when Prism::EmbeddedStatementsNode
+          statements = part.statements&.body || []
+          resolve(statements.first, depth + 1) if statements.length == 1
         end
       end
 
@@ -87,6 +106,8 @@ module ArchUnit
           File.dirname(values.first) if values.length == 1 && absolute?(values.first)
         when :expand_path
           expand_path(values)
+        when :join
+          File.join(*values) if @extended
         end
       end
 

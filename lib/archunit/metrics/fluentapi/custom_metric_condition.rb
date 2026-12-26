@@ -2,6 +2,7 @@
 
 require_relative '../../common/fluentapi/checkable'
 require_relative 'logged_metric'
+require_relative 'metric_rule_description'
 require_relative '../assertion/custom_metric'
 
 module ArchUnit
@@ -24,12 +25,23 @@ module ArchUnit
           freeze
         end
 
+        # @api private
+        def archunit_rule_description
+          metric = selection.metric
+          described = metric.description ? " (#{metric.description})" : ''
+          MetricRuleDescription.for(
+            selection.scope, Extraction::ClassInfo,
+            "should have #{metric.name}#{described} satisfying the given predicate"
+          )
+        end
+
         private
 
         def perform_check(options)
           classes = selection.scope.__send__(:subjects_for, Extraction::ClassInfo, options:)
           empty_test = empty_test_violation(
-            classes, filters: selection.scope.filters, negated: false, options:
+            classes,
+            filters: selection.scope.filters, negated: false, options:, subject_kind: :class
           )
           return empty_test if empty_test
 

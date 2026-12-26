@@ -5,6 +5,56 @@
 - Preserve Ruby identifier encodings in named-call rules and baseline identities. Binary-encoded
   calls no longer crash unrelated rules. Review and regenerate older non-ASCII named-call baseline
   entries; existing ASCII fingerprints remain valid.
+- Start each failed assertion with the rule: `Rule:` states it in one sentence with the patterns
+  as written (internal wording, not API), `Because:` now comes here instead of at the end, and
+  `Compiled:` shows each glob's regular expression. Violations are numbered, with continuation
+  lines aligned (also those of a multi-line reason), and file pattern violations quote the pattern
+  as written instead of its regular expression. CLI text prints the same header and numbering for
+  each rule.
+- After the sentence of each file, external module, layer, slice and cycle violation, print one
+  line per offending reference as `path:line:column -> target   source as written`. Titles and
+  sentences are unchanged, so checks that match them keep passing; names written in another
+  encoding are now printed in UTF-8.
+- Add the one-based character `column` (as editors count; a byte order mark does not count) and
+  the source `text` as written, without comments, to `DependencyEvidence` and `ResolvedImport`.
+  They are readers, not members: equality, `hash`, `to_h` and JSON reports are unchanged, and
+  import-only analysis still leaves `edge.evidence` empty. Failure messages print the import
+  locations in both modes.
+- Count the columns of named calls, method declarations and parse errors in characters, as editors
+  do, and without a byte order mark. They counted bytes, so they change on lines with non-ASCII
+  text before the reported position. Baselines do not use columns.
+- Explain empty tests: name the pattern as written, say why the check exists and how to turn it off.
+  Empty class and class-metric selections say "class" (`EmptyTestViolation#subject_kind`), and
+  pattern-defined slices report their definition instead of an unfiltered scope. A layer defined by
+  several patterns joins them with "or" (`EmptyTestViolation#alternatives?`).
+- Let one CLI configuration rule select nothing with `rule(name, allow_empty_tests: true) { ... }`.
+  The CLI's empty-test message, in text and JSON `details`, names this switch for the failed rule.
+- End failure messages, `format_violations` output and failed CLI text runs with one note that
+  architecture rules record deliberate design decisions, unless every violation is an empty test.
+  JSON reports and baselines do not include it.
+- Describe violation types without a formatter by class name and their own message or simple
+  fields, instead of "Unformatted violation type". A `message` that needs arguments or raises is
+  skipped, so such a violation never makes formatting or a CLI check fail.
+- Honor `FORCE_COLOR` after `NO_COLOR`: any value but `0` or `false` turns colors on, even for
+  `TERM=dumb` or non-terminal output; `0` or `false` turns them off.
+- Add the opt-in `extended_dependencies: true` (CLI `--extended-dependencies`), which resolves more
+  static imports: `File.join` and double-quoted interpolation of the supported file-relative
+  operands, and literal `send` and `__send__` (and `public_send` with a `Kernel` receiver) of
+  `require`, `require_relative` and `load`. With constant analysis, literal
+  `Object.const_get('A::B')`, `Db.const_get(:B)` and `'A::B'.constantize` also count as references.
+  These edges can reveal previously missed violations, so the default graph is unchanged. Enabled
+  CLI scopes report `extended_dependencies: true` and have their own baseline identity.
+- Add `Filter#pattern` and `SliceProjection#definition`, which keep the pattern as written for
+  messages; matching is unchanged.
+- Add `cycle_reporting: :shortest` (CLI `--cycle-reporting shortest`), which reports only the
+  shortest cycle through each file that is on a cycle instead of every elementary cycle, whose
+  number can grow exponentially. Every file on a cycle still appears, in at most one cycle per
+  file. Exhaustive output stays the default and is required for baseline creation and checks;
+  shorter reports can omit paths and thereby hide new cycle debt.
+- Keep the `because` reason when a rule is refined after it, for example with another
+  `.in_folder(...)`, `.matching(...)` or `.layer(...)`; it was dropped.
+- Stop aborting a check on bytes that are invalid in a file's encoding: in a comment scanned for
+  `# archunit: ignore`, and in an import path, which now stays unresolved.
 
 ## 1.2.0 - 2026-11-28
 

@@ -36,6 +36,19 @@ RSpec.describe ArchUnit::Common::Filter do
     expect(value.exclusions).to eq([exclusion])
   end
 
+  it 'keeps the pattern as written for messages without using it to match' do
+    written = +'app/**'
+    value = described_class.new(regexp: /\Aapp/, target: :path, pattern: written)
+    written.replace('lib/**')
+
+    expect(value.pattern).to eq('app/**').and be_frozen
+    expect(described_class.new(regexp: /x/, target: :path, pattern: /x/i).pattern).to eq(/x/i)
+    expect(filter.pattern).to be_nil
+    expect(value).not_to eq(value.with(pattern: nil))
+    expect { described_class.new(regexp: /x/, target: :path, pattern: :glob) }
+      .to raise_error(ArgumentError, 'pattern must be nil, a String, or a Regexp')
+  end
+
   it 'validates the regular expression, target, matching mode, and exclusions' do
     expect { described_class.new(regexp: 'glob', target: :path) }
       .to raise_error(ArgumentError, 'regexp must be a Regexp')

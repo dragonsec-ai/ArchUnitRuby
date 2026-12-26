@@ -9,8 +9,8 @@ module ArchUnit
     # Serializes violations without coupling their types to the report lifecycle.
     # @api private
     module ViolationPayload
-      def self.build(violation)
-        formatted = Testing::ViolationFactory.from_violation(violation)
+      def self.build(violation, rule_name: nil)
+        formatted = Testing::ViolationFactory.from_violation(violation, cli_rule: rule_name)
         result = {
           type: violation.class.name, message: formatted.message, details: formatted.details
         }

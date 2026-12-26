@@ -22,7 +22,8 @@ module ArchUnit
           Common::Extraction::Edge.new(
             source: first.source, target: first.target, external: first.external,
             import_kinds: parallel_edges.flat_map(&:import_kinds),
-            evidence: parallel_edges.flat_map(&:evidence)
+            evidence: parallel_edges.flat_map(&:evidence),
+            reference_locations: parallel_edges.flat_map(&:reference_locations)
           )
         end
       end

@@ -198,6 +198,73 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     )
   end
 
+  it 'resolves literal const_get and constantize lookups only with extended dependencies' do
+    %w[Store Cache Log Queue Local].each do |name|
+      source("lib/db/#{name.downcase}.rb", "module Db; class #{name}; end; end")
+    end
+    source('lib/api/local.rb', 'module Api; class Local; end; end')
+    source('app/api/request.rb', <<~RUBY)
+      module Api
+        class Request
+          Object.const_get('Db::Store')
+          Db.const_get(:Cache, false)
+            'Db::Log'.safe_constantize
+          ::Kernel.const_get('::Db::Queue')
+          const_get(:Local)
+          self.const_get('Local')
+          Object.const_get(name)
+          Object.const_get('db store')
+          Db.const_get(:Cache, false, :extra)
+          Db.const_get
+          'Db::Log'.constantize(true)
+          'db log'.constantize
+        end
+      end
+    RUBY
+
+    expect(targets).to be_empty
+    extended = ArchUnit::CheckOptions.new(dependency_analysis: :imports_and_constants,
+                                          extended_dependencies: true)
+    edges = described_class.extract_graph(@root, options: extended)
+                           .reject { |edge| edge.source == edge.target }
+    expect(edges.map(&:target))
+      .to eq(%w[lib/db/store.rb lib/db/cache.rb lib/db/log.rb lib/db/queue.rb])
+    evidence = edges.flat_map(&:evidence)
+    expect(evidence.map { |item| [item.name, item.line_number, item.column, item.text] }).to eq(
+      [
+        ['::Db::Store', 3, 5, "Object.const_get('Db::Store')"],
+        ['Db::Cache', 4, 5, 'Db.const_get(:Cache, false)'],
+        ['::Db::Log', 5, 7, "'Db::Log'.safe_constantize"],
+        ['::Db::Queue', 6, 5, "::Kernel.const_get('::Db::Queue')"]
+      ]
+    )
+  end
+
+  it 'honors literal const_get inheritance flags without guessing a computed flag' do
+    source('lib/root_value.rb', 'class RootValue; end')
+    source('lib/module_value.rb', 'class Module; class OwnValue; end; end')
+    source('app/api/request.rb', <<~RUBY)
+      Module.const_get(:RootValue, false)
+      Kernel.const_get(:RootValue, false)
+      Module.const_get(:RootValue, use_inheritance?)
+      Module.const_get(:RootValue)
+      Module.const_get(:RootValue, true)
+      Object.const_get(:RootValue, false)
+      Module.const_get('::RootValue', false)
+      Module.const_get(:OwnValue, false)
+    RUBY
+
+    extended = options.with(extended_dependencies: true)
+    evidence = described_class.extract_graph(@root, options: extended)
+                              .select { |edge| edge.source == 'app/api/request.rb' }
+                              .flat_map(&:evidence)
+                              .select { |item| item.text&.include?('.const_get(') }
+    expect(evidence.map { |item| [item.line_number, item.name] }).to contain_exactly(
+      [4, '::RootValue'], [5, '::RootValue'], [6, '::RootValue'], [7, '::RootValue'],
+      [8, 'Module::OwnValue']
+    )
+  end
+
   it 'shares cached indices across rules and refreshes changed definitions on clear_cache' do
     source('lib/item.rb', 'class Item; end')
     source('app/api/request.rb', 'Item.new')

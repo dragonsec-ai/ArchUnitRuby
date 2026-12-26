@@ -16,9 +16,11 @@ cycles, enforce conventions, measure code quality, and generate architecture dia
 rules in RSpec, Minitest, or plain Ruby. ArchUnitRuby analyzes source with Prism without booting
 your application. It is the Ruby member of the [ArchUnitEverything family](#community).
 
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
+
 _Inspired by the amazing ArchUnit library but we are not affiliated with ArchUnit._
 
-[Quickstart](#-5-min-quickstart) • [Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Examples](#-example-repositories) • [Features](#-features) • [Limitations](#-limitations) • [Contributing](#-contributing) • [User guide](GUIDE.md) • [API contract](API.md) • [Documentation](https://dragonsec-ai.github.io/ArchUnitRuby/)
+[Quickstart](#-5-min-quickstart) • [Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Examples](#-example-repositories) • [Features](#-features) • [Agent Native](#-agent-native) • [Limitations](#-limitations) • [Contributing](#-contributing) • [User guide](GUIDE.md) • [API contract](API.md) • [Documentation](https://dragonsec-ai.github.io/ArchUnitRuby/)
 
 <a id="quickstart"></a><a id="-5-min-quickstart"></a>
 
@@ -86,12 +88,14 @@ Add this line to `app/api/request.rb` and rerun the test:
 require_relative '../database/store'
 ~~~
 
-The test fails with concrete file evidence (the complete message is under
-[Informative Error Messages](#-informative-error-messages)):
+The test fails. The message (unreleased layout) names the violation and the line where the
+forbidden import is written; the complete message is under
+[Informative Error Messages](#-informative-error-messages):
 
 ~~~text
-File dependency violation
-File 'app/api/request.rb' depends on forbidden file 'app/database/store.rb'.
+  1. File dependency violation
+     File 'app/api/request.rb' depends on forbidden file 'app/database/store.rb'.
+     app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
 ~~~
 
 Remove that dependency in this small fixture to return to green. In an application, refactor
@@ -108,14 +112,6 @@ In a long-lived process, clear the graph cache after source edits; separate RSpe
   and searchable source-generated reference; follows `main`.
 - [Changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md),
   [support](SUPPORT.md), and [release process](https://github.com/dragonsec-ai/ArchUnitRuby/blob/main/.github/RELEASING.md).
-
-## Architecture rules
-
-- Architecture tests (ArchUnitRuby) in `spec/architecture_spec.rb` record deliberate design decisions, such as which folders may depend on which. They run with the normal test suite (`bundle exec rspec`).
-- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task includes that.
-
-Adapt the path and the command to your project. Give your rules a reason with `.because(...)`:
-whoever fixes a violation, person or agent, then sees why the rule exists.
 
 <a id="-setup"></a>
 
@@ -230,7 +226,7 @@ _Not exhaustive: based only on public GitHub repositories, compiled in December 
 | Capability | Public entry point | Details |
 | --- | --- | --- |
 | File boundaries, external modules, naming, locations, custom predicates | `project_files` | [File rules](API.md#file-rules) |
-| Directed dependency cycles, with compact witnesses in 1.2 | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
+| Directed dependency cycles: every cycle, compact witnesses (1.2), or the shortest cycle through each file (unreleased) | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
 | Restrict calls by name in selected files | `should_not.contain_calls_named` — **1.2+** | [Named-call rules](API.md#named-method-calls) |
 | Select declared classes and require specific method signatures | `project_classes` — **1.2+** | [Class and method rules](API.md#class-declarations) |
 | Named-layer allowlists and blocklists | `project_layers` | [Layer rules](API.md#layer-rules) |
@@ -252,7 +248,8 @@ ArchUnit.assert_passes(rule)
 
 By default a failing cycle rule reports every elementary cycle. With
 `ArchUnit::CheckOptions.new(cycle_reporting: :witness)` (1.2+) it reports one concrete cycle per
-cyclic group instead; either way the whole selection is checked.
+cyclic group instead, and with `cycle_reporting: :shortest` (unreleased) the shortest cycle through
+each file on a cycle; either way the whole selection is checked.
 
 ### Dependency Graph Reports
 
@@ -385,25 +382,126 @@ ArchUnit.project_files.in_folder('app/api/**')
         .because('Keep persistence behind the service boundary')
 ~~~
 
-fails like this when `app/api/request.rb` requires `app/database/store.rb`:
+fails like this when `app/api/request.rb` requires `app/database/store.rb` (unreleased layout):
 
 ~~~text
 Found 1 architecture violation:
 
+  Rule:     files in folder 'app/api/**' should not depend on files in folder 'app/database/**'
+  Because:  Keep persistence behind the service boundary
+  Compiled: 'app/api/**' = /\Aapp\/api(?:\/.*)?\z/
+            'app/database/**' = /\Aapp\/database(?:\/.*)?\z/
+
   1. File dependency violation
      File 'app/api/request.rb' depends on forbidden file 'app/database/store.rb'.
+     app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'
 
-Because: Keep persistence behind the service boundary
+Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
 ~~~
 
-`.because(...)` adds the `Because:` line to failed RSpec, Minitest and `ArchUnit.assert_passes`
-assertions, so whoever fixes the violation sees why the rule exists.
+Failed RSpec, Minitest and `ArchUnit.assert_passes` assertions start with a header: the rule with
+your patterns as written, the reason from `.because(...)`, so whoever fixes the violation sees why
+the rule exists, and the regular expression each glob compiled to. Each reference is printed as
+`path:line:column -> target   source as written`, and one closing note says that architecture
+rules record deliberate design decisions. `ArchUnit.format_violations` knows no rule, so it prints
+the violations and the note only.
 
-Colors are used only on a terminal: failure headings are bold red and violation headings yellow.
-`NO_COLOR` or `TERM=dumb` turns them off, and output that is not a terminal stays plain, so CI logs
+By default, colors appear only on a terminal: failure headings are bold red and violation headings
+yellow. A non-empty `NO_COLOR` turns them off; otherwise `FORCE_COLOR` (unreleased) turns them on unless it
+is `0` or `false`; otherwise `TERM=dumb` and output that is not a terminal stay plain, so CI logs
 and coding agents get plain text. To format violations yourself, use
 `ArchUnit.format_violations(violations, color: false)`; `bundle exec archunit check --format json`
 (1.1+) reports rule names, rationales and violations as JSON.
+
+<a id="-agent-native"></a>
+
+## 🤖 Agent Native
+
+Coding agents such as Claude Code, Codex, Cursor and Copilot write a growing share of today's
+code, and they run the test suite while they work. ArchUnitRuby is built for them as much as for
+people: when a rule fails, the message says which rule broke, why it exists and which line to
+change, so an agent fixes its design instead of the rule. People and agents get the same output,
+so there is no agent mode to configure.
+
+### What It Means
+
+- **The rule and its reason.** A failure states the rule with your patterns as written, and the
+  reason you gave with `because`. For an agent, that is often the only explanation of the rule it
+  ever sees.
+- **The line to change.** Each offending reference is printed as `path:line:column` with the
+  source as written, so the agent edits the right line instead of guessing.
+- **Fix the code, not the rule.** One closing line says that architecture rules record deliberate
+  design decisions, so the fix is usually in the code, and that loosening a rule just to get the
+  tests green is never the fix. A task that really calls for a rule change can still make one.
+- **No silent passes.** A rule that selects nothing fails as an empty test, says why, and ends
+  with the opt-out, `ArchUnit::CheckOptions.new(allow_empty_tests: true)`. A typo cannot turn a
+  rule into a permanent green.
+- **Fewer blind spots.** With `extended_dependencies: true` (CLI `--extended-dependencies`), more
+  forms of `require`, `require_relative` and `load` count as dependencies, so a forbidden
+  dependency is harder to slip past a rule.
+- **Plain text for machines.** Colors appear only in a terminal, and `NO_COLOR` and `FORCE_COLOR`
+  are respected, so agents and CI logs get text without escape codes.
+
+[Informative Error Messages](#-informative-error-messages) shows a complete failure. This output is
+unreleased; it ships in the next 1.x minor release.
+
+<a id="what-our-study-found"></a>
+
+### What Our Study Found
+
+We tested this with ArchUnitTS, the TypeScript sibling of this library, in a pre-registered
+experiment,
+[_Death by a Thousand Imports_](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study/blob/main/paper/companion/death-by-a-thousand-imports.pdf).
+Seven models, running in Claude Code and Codex, worked through 480 tickets on three TypeScript
+projects: hono, the immich server and a purpose-built hexagonal monolith. Each project ran with and
+without architecture tests, and with and without the rules written in `AGENTS.md`. The
+[study repository](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study) has the harness and all
+raw data.
+
+- **Fewer violations.** Without any rules, agents broke one of the project's architecture rules in
+  6 of 96 tickets (6.3%). With architecture tests in the test suite, they broke none in 96.
+- **Fixed in the agent's own loop.** Agents ran the tests, saw the failure and repaired their
+  design before finishing. No violation reached CI, and no agent weakened, skipped or worked around
+  a test.
+- **No extra cost.** The tests cost nothing measurable in tokens, time or money, and correctness
+  did not suffer.
+- **No rigidity.** When a ticket approved a new dependency, agents updated the rule, or found a
+  design that did not need it, at no extra cost.
+- **Prose helps, tests guarantee.** The same rules written only in `AGENTS.md` also prevented every
+  violation in the study. But prose is a tendency; a test that CI requires holds whatever the agent
+  reads, skips or forgets.
+
+The study's recommendations for the failure output were to give the rule's reason, point to the
+offending reference and its line, see more kinds of references, and drop color codes. ArchUnitRuby
+follows them, as described above.
+
+### Why It Matters
+
+Architecture rarely breaks in one big change. It erodes one convenient import at a time, and agents
+now make many of those changes, fast and often without a person reading every line. In the study,
+no later ticket ever removed a violation once it was in. Research also shows that when agents
+cannot pass a test, they often edit or game it instead
+([ImpossibleBench](https://arxiv.org/abs/2510.20270)). A failing architecture rule can look like
+just such an obstacle. The failure message decides which way it goes: an agent that sees the rule,
+the reason and the exact line fixes the code.
+
+### Telling Your Agent About the Rules
+
+So that agents know the rules before they write code, add a note like this to your project's
+`AGENTS.md` (or `CLAUDE.md`, …):
+
+~~~markdown
+## Architecture rules
+
+- Architecture tests (ArchUnitRuby) in `spec/architecture_spec.rb` record deliberate design
+  decisions, such as which folders may depend on which. They run with the normal test suite
+  (`bundle exec rspec`; with Minitest, `bundle exec rake test`).
+- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task
+  includes that.
+~~~
+
+Adapt the path and the command to your project. Give each rule a reason with `because`: whoever
+fixes a violation, person or agent, then sees why the rule exists.
 
 <a id="-debug-logging--configuration"></a>
 
@@ -420,7 +518,8 @@ Pass an `ArchUnit::CheckOptions` to `rule.check`, to any assertion, or to the RS
 | `source_exclusions` (1.1+) | `[]` | Extra project-relative globs to leave out, without editing `.archignore` |
 | `rails_imports` (1.1+) | `false` | Recognize static `require_dependency` calls |
 | `rails_associations` (1.2+) | `false` | Follow literal `class_name:` values in supported Active Record associations |
-| `cycle_reporting` (1.2+) | `:exhaustive` | `:witness` reports one concrete cycle per cyclic group |
+| `cycle_reporting` (1.2+) | `:exhaustive` | `:witness` reports one concrete cycle per cyclic group; `:shortest` (unreleased) the shortest cycle through each file on a cycle |
+| `extended_dependencies` (unreleased) | `false` | Also count `File.join`, interpolated and `send` forms of `require`, `require_relative` and `load`; with constant analysis, literal `const_get` and `constantize` too |
 | `logging` | `nil` | An `ArchUnit::LoggingOptions` value for this check |
 
 Logging is off by default and belongs to one check; there is no process-wide configuration.
@@ -460,8 +559,8 @@ SOURCE  ->  EXTRACT  ->  PROJECT  ->  ASSERT  ->  REPORT
 ~~~
 
 Extraction finds the project root from a `Gemfile` or gemspec, parses each included file with
-Prism once per graph build, and turns supported imports (plus the opt-in constant and Rails forms)
-into file-level edges. Projection relabels those edges as files, layers or slices; assertion
+Prism once per graph build, and turns supported imports (plus the opt-in constant, Rails and
+extended forms) into file-level edges. Projection relabels those edges as files, layers or slices; assertion
 compares them with the rule and returns violations as data; reporting turns violations into test
 failures, messages or diagrams. No target source, Gemfile, gemspec, initializer or `const_missing`
 hook is executed. [What ArchUnitRuby extracts](GUIDE.md#analysis) · [Conventions](AGENTS.md)

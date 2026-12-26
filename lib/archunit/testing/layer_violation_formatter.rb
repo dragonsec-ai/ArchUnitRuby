@@ -8,11 +8,11 @@ module ArchUnit
 
       def layer_dependency(violation)
         edge = violation.dependency
+        sentence = "Layer #{quoted(violation.source_layer)} #{layer_relationship(violation)} " \
+                   "#{quoted(violation.target_layer)} via #{quoted(edge.source_label)} -> " \
+                   "#{quoted(edge.target_label)}."
         TestViolation.new(
-          message: 'Layer dependency violation',
-          details: "Layer '#{violation.source_layer}' #{layer_relationship(violation)} " \
-                   "'#{violation.target_layer}' via '#{edge.source_label}' -> " \
-                   "'#{edge.target_label}'."
+          message: 'Layer dependency violation', details: sentence_with_locations(sentence, edge)
         )
       end
 

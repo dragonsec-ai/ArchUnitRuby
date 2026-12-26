@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-RSpec.describe ArchUnit::Common::Projection, 'cycle witness cross-check' do
+RSpec.describe ArchUnit::Common::Projection, 'cycle witness and shortest cycle cross-check' do
   # Independent transitive closure: vertices in a cyclic group can reach each
   # other via nonempty paths. Do not use the SCC or cycle enumeration code here.
   def cyclic_groups(size, pairs)
@@ -72,6 +72,30 @@ RSpec.describe ArchUnit::Common::Projection, 'cycle witness cross-check' do
         expected.find { |group| (sources - group).empty? }
       end
       expect(groups).to match_array(expected), "group coverage for sample #{index}"
+    end
+  end
+
+  def starting_at_lowest(path)
+    path.rotate(path.index(path.min))
+  end
+
+  it 'lists a shortest cycle through every vertex on a cycle, each one also an exhaustive cycle' do
+    (small_graphs + larger_graphs).each_with_index do |(size, pairs), index|
+      input = project(pairs)
+      shortest = described_class.project_shortest_cycles(input)
+      expect(shortest).to eq(described_class.project_shortest_cycles(input.reverse)),
+                          "stable order for sample #{index}"
+      paths = shortest.map { |cycle| cycle.map(&:source_label) }
+      all = described_class.project_cycles(input).map { |cycle| cycle.map(&:source_label) }
+      expect(paths - all.map { |path| starting_at_lowest(path) }).to eq([]),
+                                                                     "subset for sample #{index}"
+      on_cycles = cyclic_groups(size, pairs).flatten.map(&:to_s)
+      expect(paths.flatten.uniq).to match_array(on_cycles), "coverage for sample #{index}"
+      on_cycles.each do |vertex|
+        expect(paths.select { |path| path.include?(vertex) }.map(&:length).min)
+          .to eq(all.select { |path| path.include?(vertex) }.map(&:length).min),
+              "shortest cycle through #{vertex} for sample #{index}"
+      end
     end
   end
 end

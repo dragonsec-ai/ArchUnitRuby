@@ -6,6 +6,7 @@ require_relative '../error/source_parse_error'
 require_relative 'analysis_report'
 require_relative 'analysis_text'
 require_relative 'baseline_text'
+require_relative 'rule_text'
 require_relative 'violation_payload'
 
 module ArchUnit
@@ -26,21 +27,23 @@ module ArchUnit
         @payload = {
           schema_version: 1, archunit_version: ArchUnit::VERSION, command: options.command,
           project_root: options.project_root, config_path: options.config_path,
-          dependency_analysis: options.dependency_analysis,
-          rails_imports: options.rails_imports, load_paths: options.load_paths,
-          source_exclusions: options.source_exclusions,
+          dependency_analysis: options.dependency_analysis, rails_imports: options.rails_imports,
+          load_paths: options.load_paths, source_exclusions: options.source_exclusions,
           status: 'error', rules: [], analysis: AnalysisReport.new.to_h
         }
-        @payload[:rails_associations] = true if options.rails_associations
-        @payload[:cycle_reporting] = 'witness' if options.cycle_reporting == 'witness'
+        add_opt_in_settings(options)
+        @rule_text = RuleText.new
       end
 
       def add_rule(rule, violations: nil, analysis: nil)
         payload[:rules] << {
           name: rule.name, rationale: rule.checkable.rationale, status: rule_status(violations),
           analysis: analysis || { status: 'unavailable', scope_ids: [] },
-          violations: Array(violations).map { |violation| ViolationPayload.build(violation) }
+          violations: Array(violations).map do |violation|
+            ViolationPayload.build(violation, rule_name: rule.name)
+          end
         }
+        @rule_text.add(rule.checkable, Array(violations))
       end
 
       def finish(status)
@@ -70,6 +73,13 @@ module ArchUnit
 
       private
 
+      # Opt-in settings appear only when enabled, so default reports keep their 1.x shape.
+      def add_opt_in_settings(options)
+        @payload[:rails_associations] = true if options.rails_associations
+        @payload[:extended_dependencies] = true if options.extended_dependencies
+        @payload[:cycle_reporting] = 'witness' if options.cycle_reporting == 'witness'
+      end
+
       def write_error(err)
         err.puts("ArchUnit error: #{payload[:error][:message]}")
         payload[:error].fetch(:guidance, []).each { |line| err.puts(line) }
@@ -85,7 +95,7 @@ module ArchUnit
       def write_text(out)
         write_header(out)
         write_notice(out)
-        payload[:rules].each { |rule| write_rule(rule, out) }
+        @rule_text.write(payload, out)
         AnalysisText.write(payload[:analysis], out)
         BaselineText.write(payload[:baseline], out)
       end
@@ -98,8 +108,7 @@ module ArchUnit
 
       def write_notice(out)
         write_cycle_notice(out) if payload[:cycle_reporting] == 'witness'
-        out.puts('Rails require_dependency imports: enabled') if payload[:rails_imports]
-        out.puts('Rails explicit association class names: enabled') if payload[:rails_associations]
+        write_opt_in_notices(out)
         case payload[:status]
         when 'configured'
           out.puts('Rules are configured, not evaluated.')
@@ -108,16 +117,14 @@ module ArchUnit
         end
       end
 
-      def write_cycle_notice(out)
-        out.puts('Cycle reporting: one witness per cyclic group, not all cycle paths.')
+      def write_opt_in_notices(out)
+        out.puts('Rails require_dependency imports: enabled') if payload[:rails_imports]
+        out.puts('Rails explicit association class names: enabled') if payload[:rails_associations]
+        out.puts('Extended dependencies: enabled') if payload[:extended_dependencies]
       end
 
-      def write_rule(rule, out)
-        out.puts("[#{rule[:status]}] #{rule[:name]}")
-        out.puts("  Because: #{rule[:rationale]}") if rule[:rationale]
-        rule[:violations].each do |violation|
-          out.puts("  #{violation[:message]}\n    #{violation[:details]}")
-        end
+      def write_cycle_notice(out)
+        out.puts('Cycle reporting: one witness per cyclic group, not all cycle paths.')
       end
     end
   end

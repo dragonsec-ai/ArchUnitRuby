@@ -5,6 +5,7 @@ require_relative '../../common/projection/project_edges'
 require_relative '../../extraction/extract_graph'
 require_relative '../assertion/adhere_to_diagram'
 require_relative '../uml/parse_diagram'
+require_relative 'slice_rule_description'
 
 module ArchUnit
   module Slices
@@ -28,12 +29,27 @@ module ArchUnit
           false
         end
 
+        # @api private
+        def archunit_rule_description
+          diagram = if diagram_source.kind == :file
+                      "diagram '#{diagram_source.value}'"
+                    else
+                      'an inline diagram'
+                    end
+          ignored = []
+          ignored << 'orphan slices' if options.ignore_orphan_slices?
+          ignored << 'external slices' if options.ignore_external_slices?
+          ignoring = ignored.empty? ? '' : ", ignoring #{ignored.join(' and ')}"
+          SliceRuleDescription.for(projection, "should adhere to #{diagram}#{ignoring}")
+        end
+
         private
 
         def perform_check(check_options)
           graph = ArchUnit::Extraction.extract_graph(project_locator, options: check_options)
           empty_test = empty_test_violation(
-            projection.slice_labels(graph), filters: [], negated: false, options: check_options
+            projection.slice_labels(graph), filters: SliceRuleDescription.filters(projection),
+                                            negated: false, options: check_options
           )
           return empty_test if empty_test
 

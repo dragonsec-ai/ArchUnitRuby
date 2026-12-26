@@ -2,21 +2,38 @@
 
 require_relative 'import_kind'
 require_relative 'dependency_evidence'
+require_relative 'location_attributes'
 
 module ArchUnit
   module Common
     module Extraction
       Edge = Data.define(:source, :target, :external, :import_kinds, :evidence) do
-        def initialize(source:, target:, external:, import_kinds: [], evidence: [])
+        include LocationAttributes
+
+        # `reference_locations` keeps the exact locations for failure messages, even when
+        # `evidence` is empty or compares references on the same line as equal. It is not a
+        # member, so equality, `hash`, `to_h` and structured evidence ignore it.
+        # @param reference_locations [Array<DependencyEvidence>] occurrences behind the edge
+        def initialize( # rubocop:disable Metrics/ParameterLists
+          source:, target:, external:, import_kinds: [], evidence: [], reference_locations: evidence
+        )
           source = immutable_identifier(source, :source)
           target = immutable_identifier(target, :target)
           validate_external(external)
-          import_kinds = immutable_import_kinds(import_kinds)
-          evidence = Array(evidence).uniq.freeze
-          unless evidence.all?(DependencyEvidence)
-            raise ArgumentError, 'evidence must contain DependencyEvidence values'
-          end
+          @reference_locations = immutable_locations(reference_locations)
+          super(source:, target:, external:, import_kinds: immutable_import_kinds(import_kinds),
+                evidence: immutable_evidence(evidence, :evidence))
+        end
 
+        # @return [Array<DependencyEvidence>] where the references behind the edge are written
+        # @api private
+        attr_reader :reference_locations
+
+        # Replacing evidence also replaces its locations unless an explicit sidecar is supplied.
+        def with(**changes)
+          if changes.key?(:evidence) && !changes.key?(:reference_locations)
+            changes[:reference_locations] = changes[:evidence]
+          end
           super
         end
 
@@ -26,6 +43,10 @@ module ArchUnit
         end
 
         private
+
+        def location_attributes
+          { reference_locations: }
+        end
 
         def immutable_identifier(value, attribute)
           unless value.is_a?(String) && !value.empty?
@@ -49,6 +70,17 @@ module ArchUnit
           end
 
           kinds.freeze
+        end
+
+        def immutable_locations(values)
+          immutable_evidence(values, :reference_locations) { |item| [item, item.column, item.text] }
+        end
+
+        def immutable_evidence(values, attribute, &identity)
+          evidence = Array(values)
+          return evidence.uniq(&identity).freeze if evidence.all?(DependencyEvidence)
+
+          raise ArgumentError, "#{attribute} must contain DependencyEvidence values"
         end
       end
     end

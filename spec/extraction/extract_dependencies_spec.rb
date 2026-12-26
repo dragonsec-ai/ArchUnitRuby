@@ -50,6 +50,18 @@ RSpec.describe ArchUnit::Extraction, '.extract_dependencies' do
     )
   end
 
+  it 'records where each import is written without adding imports-mode evidence' do
+    create_file('lib/example.rb', "# frozen_string_literal: true\n\n  require 'json'\n")
+
+    edge = described_class.extract_dependencies(@project_root).find(&:external)
+
+    expect(edge.evidence).to eq([])
+    expect(edge.reference_locations).to contain_exactly(
+      have_attributes(source: 'lib/example.rb', kind: :require, name: 'json', line_number: 3,
+                      end_line: 3, column: 3, text: "require 'json'")
+    )
+  end
+
   it 'classifies all supported import kinds' do
     create_file('lib/example.rb', <<~RUBY)
       require_relative 'support'

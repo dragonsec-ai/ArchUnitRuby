@@ -11,12 +11,18 @@ module ArchUnit
       class CycleViolation < Common::Assertion::Violation
         attr_reader :cycle, :path
 
-        def initialize(cycle:, witness: false)
+        # @api private
+        attr_reader :reporting
+
+        def initialize(cycle:, witness: false, reporting: :exhaustive)
           unless [true, false].include?(witness)
             raise ArgumentError, 'witness must be true or false'
           end
+          unless %i[exhaustive shortest witness].include?(reporting)
+            raise ArgumentError, 'unknown cycle reporting mode'
+          end
 
-          @witness = witness
+          @reporting = witness ? :witness : reporting
           @cycle = immutable_cycle(cycle)
           @path = [cycle.first.source_label, *cycle.map(&:target_label)].freeze
           super()
@@ -24,16 +30,16 @@ module ArchUnit
 
         # @return [Boolean] whether this is one example, not exhaustive cycle reporting
         def witness?
-          @witness
+          reporting == :witness
         end
 
         def ==(other)
-          other.is_a?(self.class) && cycle == other.cycle && witness? == other.witness?
+          other.is_a?(self.class) && cycle == other.cycle && reporting == other.reporting
         end
         alias eql? ==
 
         def hash
-          [self.class, cycle, witness?].hash
+          [self.class, cycle, reporting].hash
         end
 
         private
@@ -58,10 +64,10 @@ module ArchUnit
 
       module_function
 
-      def gather_cycle_violations(cycles, witness: false)
+      def gather_cycle_violations(cycles, witness: false, reporting: :exhaustive)
         raise ArgumentError, 'cycles must be an Array' unless cycles.is_a?(Array)
 
-        cycles.map { |cycle| CycleViolation.new(cycle:, witness:) }
+        cycles.map { |cycle| CycleViolation.new(cycle:, witness:, reporting:) }
       end
     end
   end

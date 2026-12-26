@@ -7,6 +7,8 @@ require_relative 'local_string_tracker'
 require_relative 'load_arguments'
 require_relative 'static_import_path'
 require_relative 'import_calls'
+require_relative 'reference_text'
+require_relative '../common/extraction/source_column'
 
 module ArchUnit
   module Extraction
@@ -16,14 +18,21 @@ module ArchUnit
 
       attr_reader :imports, :unresolved_imports
 
-      def initialize(source_path: nil, syntax_tree: nil, rails_imports: false)
+      # @param extended_dependencies [Boolean] also resolve File.join, interpolated paths and
+      #   literal send(:require, ...) calls
+      def initialize(
+        source_path: nil, syntax_tree: nil, rails_imports: false, comments: [],
+        extended_dependencies: false
+      )
         super()
         @imports = []
+        @comments = comments
         @unresolved_imports = 0
         policy = ImportSourcePolicy.new(syntax_tree)
-        @calls = ImportCalls.new(rails_imports:, source_policy: policy)
+        @calls = ImportCalls.new(rails_imports:, source_policy: policy, extended_dependencies:)
         @local_strings = LocalStringTracker.new(
-          path_resolver: StaticImportPath.new(source_path:, source_policy: policy)
+          path_resolver: StaticImportPath.new(source_path:, source_policy: policy,
+                                              extended_dependencies:)
         )
       end
 
@@ -42,7 +51,7 @@ module ArchUnit
       private
 
       def record_import(node, import_kind)
-        arguments = node.arguments&.arguments || []
+        arguments = @calls.arguments(node)
         module_name = import_module_name(node, arguments, import_kind)
         unless valid_module_name?(module_name)
           @unresolved_imports += 1
@@ -72,11 +81,15 @@ module ArchUnit
       end
 
       def located_import(module_name, import_kind, node)
-        [module_name, import_kind, node.location.start_line, node.location.end_line]
+        location = node.location
+        [module_name, import_kind, location.start_line, location.end_line,
+         Common::Extraction::SourceColumn.of(location), ReferenceText.of(location, @comments)]
       end
 
+      # A path with bytes invalid in its encoding stays unresolved instead of aborting the check.
       def valid_module_name?(module_name)
-        module_name.is_a?(String) && !module_name.empty? && !module_name.include?("\0")
+        module_name.is_a?(String) && !module_name.empty? && !module_name.include?("\0") &&
+          module_name.valid_encoding?
       end
 
       def invalidate_escaped_locals(node)

@@ -107,6 +107,24 @@ RSpec.describe ArchUnit::CLI, 'accepted-debt baselines' do
     expect(check(format: 'text')[1]).to include('Stale: API boundary')
   end
 
+  it 'closes text output with the note only for a new violation other than an empty test' do
+    note = ArchUnit::Testing::FailureFormatter::CLOSING_NOTE
+    create
+    @config.write(<<~RUBY)
+      #{@config.read}
+      rule('Services exist') { project_files.in_path('app/services/**').should.have_no_cycles }
+    RUBY
+    code, output, = check(format: 'text')
+    expect(code).to eq(1)
+    expect(output).to include("[failed] Services exist\n", '1. Empty test: no file matches')
+    expect(output).not_to include(note)
+    @root.join('app/api.rb').write("require_relative 'db/store'\nrequire_relative 'db/other'")
+    code, output, = check(format: 'text')
+    expect(code).to eq(1)
+    expect(output.scan(note).length).to eq(1)
+    expect(JSON.generate(check[1])).not_to include('Architecture rules record', 'Rule:')
+  end
+
   it 'does not match renamed rules or changed analysis mode/settings' do
     create
     code, report = check('--dependency-analysis', 'imports_and_constants')
@@ -132,6 +150,16 @@ RSpec.describe ArchUnit::CLI, 'accepted-debt baselines' do
     create
     expect(check('--no-rails-associations').first).to eq(0)
     code, report = check('--rails-associations')
+    expect(code).to eq(1)
+    expect(report['baseline']).to include(
+      'accepted_count' => 0, 'new_count' => 1, 'stale_count' => 1
+    )
+  end
+
+  it 'does not reuse debt with extended dependencies on but keeps the default fingerprints' do
+    create
+    expect(check('--no-extended-dependencies').first).to eq(0)
+    code, report = check('--extended-dependencies')
     expect(code).to eq(1)
     expect(report['baseline']).to include(
       'accepted_count' => 0, 'new_count' => 1, 'stale_count' => 1

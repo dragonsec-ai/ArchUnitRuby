@@ -14,6 +14,10 @@ require_relative '../metrics/assertion/metric_predicate'
 require_relative '../metrics/assertion/metric_threshold'
 require_relative '../metrics/assertion/metric_zone'
 require_relative '../slices/assertion/slice_dependency_violation'
+require_relative '../common/fluentapi/rule_phrases'
+require_relative 'dependency_location_formatter'
+require_relative 'empty_test_formatter'
+require_relative 'generic_violation_formatter'
 require_relative 'layer_violation_formatter'
 require_relative 'metric_violation_formatter'
 require_relative 'method_signature_formatter'
@@ -26,6 +30,9 @@ module ArchUnit
   module Testing
     # The sole mapping from structured violation data to human-readable prose.
     class ViolationFactory
+      extend DependencyLocationFormatter
+      extend EmptyTestFormatter
+      extend GenericViolationFormatter
       extend LayerViolationFormatter
       extend MetricViolationFormatter
       extend MethodSignatureFormatter
@@ -45,26 +52,19 @@ module ArchUnit
       ).merge(MetricViolationFormatter::FORMATTERS).freeze
 
       class << self
-        def from_violation(violation)
+        # @param cli_rule [String, nil] internal, for the CLI: the name of the configuration
+        #   rule, so that an empty test also names the switch the configuration can set
+        def from_violation(violation, cli_rule: nil)
           unless violation.is_a?(Common::Assertion::Violation)
             raise ArgumentError, 'violation must be a Violation'
           end
 
           formatter = FORMATTERS.find { |type, _method| violation.is_a?(type) }&.last
-          formatter ? send(formatter, violation) : generic(violation)
+          formatted = formatter ? send(formatter, violation) : generic(violation)
+          cli_rule ? with_cli_switch(formatted, violation, cli_rule) : formatted
         end
 
         private
-
-        def empty_test(violation)
-          selectors = violation.filters.map { |filter| describe_filter(filter) }
-          details = if selectors.empty?
-                      'The unfiltered rule scope contained no files.'
-                    else
-                      "No files matched: #{selectors.join(' AND ')}."
-                    end
-          TestViolation.new(message: 'No files matched the rule scope', details:)
-        end
 
         def file_pattern(violation)
           relationship = violation.negated? ? 'matches forbidden' : 'does not match required'
@@ -76,36 +76,38 @@ module ArchUnit
         end
 
         def file_dependency(violation)
-          edge = violation.dependency
           relationship = if violation.negated?
                            'depends on forbidden file'
                          else
                            'depends on file outside the allowed target set'
                          end
-          TestViolation.new(
-            message: 'File dependency violation',
-            details: "File '#{edge.source_label}' #{relationship} '#{edge.target_label}'."
-          )
+          file_edge('File dependency violation', relationship, violation.dependency)
         end
 
         def external_module_dependency(violation)
-          edge = violation.dependency
           relationship = if violation.negated?
                            'depends on forbidden external module'
                          else
                            'depends on external module outside the allowlist'
                          end
-          TestViolation.new(
-            message: 'External module dependency violation',
-            details: "File '#{edge.source_label}' #{relationship} '#{edge.target_label}'."
-          )
+          file_edge('External module dependency violation', relationship, violation.dependency)
         end
 
+        # The sentence 1.x printed, then where each reference is.
+        def file_edge(message, relationship, edge)
+          sentence = "File #{quoted(edge.source_label)} #{relationship} " \
+                     "#{quoted(edge.target_label)}."
+          TestViolation.new(message:, details: sentence_with_locations(sentence, edge))
+        end
+
+        # The path, then one line per reference along it; changing any one breaks this cycle.
         def cycle(violation)
           label = violation.witness? ? 'Cycle witness (not exhaustive)' : 'Cycle'
+          path = violation.path.map { |name| printable(name.to_s) }.join(' -> ')
+          references = violation.cycle.flat_map { |edge| location_lines(edge) }
           TestViolation.new(
             message: 'Circular dependency detected',
-            details: "#{label}: #{violation.path.join(' -> ')}."
+            details: ["#{label}: #{path}.", *references].join("\n")
           )
         end
 
@@ -121,11 +123,6 @@ module ArchUnit
           )
         end
 
-        def generic(violation)
-          details = "Unformatted violation type: #{violation.class.name}."
-          TestViolation.new(message: 'Architecture violation', details:)
-        end
-
         def describe_filter(filter)
           target = {
             filename: 'filename',
@@ -133,7 +130,7 @@ module ArchUnit
             path: 'path',
             classname: 'class name'
           }.fetch(filter.target)
-          "#{target} pattern /#{filter.regexp.source}/ (#{filter.matching})"
+          "#{target} pattern #{Common::FluentApi::RulePhrases.written(filter)}"
         end
       end
 

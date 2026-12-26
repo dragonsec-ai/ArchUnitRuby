@@ -17,15 +17,16 @@ module ArchUnit
 
     module_function
 
+    # @param extended_dependencies [Boolean] also resolve File.join, interpolated paths and
+    #   literal send(:require, ...) calls
     def extract_imports( # rubocop:disable Metrics/ParameterLists
       source_file, project_root:, load_paths: nil, profile: nil, resolution_cache: nil,
-      rails_imports: false
+      rails_imports: false, extended_dependencies: false
     )
       source_path = ExtractionPaths.source_file(source_file)
       root = ExtractionPaths.project_root(project_root)
-      extract_imports_from(
-        source_path, project_root: root, load_paths:, profile:, resolution_cache:, rails_imports:
-      )
+      extract_imports_from(source_path, project_root: root, load_paths:, profile:,
+                                        resolution_cache:, rails_imports:, extended_dependencies:)
     rescue UserError
       raise
     rescue SystemCallError => e
@@ -35,14 +36,16 @@ module ArchUnit
     # Share the parsed AST with constant analysis.
     def extract_imports_from( # rubocop:disable Metrics/ParameterLists
       source_path, project_root:, load_paths: nil, profile: nil, resolution_cache: nil,
-      parse_result: nil, rails_imports: false, helper_load_paths: nil
+      parse_result: nil, rails_imports: false, helper_load_paths: nil, extended_dependencies: false
     )
       resolver = ImportResolver.new(
         source_path:, project_root:, load_paths:, profile:,
         cache: resolution_cache, helper_load_paths:
       )
       parse_result ||= parse_source(source_path, profile)
-      resolve_imports(parsed_imports(parse_result, profile, source_path:, rails_imports:), resolver)
+      imports = parsed_imports(parse_result, profile, source_path:, rails_imports:,
+                                                      extended_dependencies:)
+      resolve_imports(imports, resolver)
     rescue SystemCallError => e
       raise TechnicalError, "could not parse Ruby source file: #{e.message}"
     end
@@ -65,9 +68,10 @@ module ArchUnit
     end
     private_class_method :parse_source
 
-    def parsed_imports(parse_result, profile, source_path:, rails_imports:)
+    def parsed_imports(parse_result, profile, source_path:, rails_imports:, extended_dependencies:)
       ExtractionProfile.measure(profile, :import_extraction) do
-        visitor = ImportVisitor.new(source_path:, syntax_tree: parse_result.value, rails_imports:)
+        visitor = ImportVisitor.new(source_path:, syntax_tree: parse_result.value, rails_imports:,
+                                    comments: parse_result.comments, extended_dependencies:)
         visitor.visit(parse_result.value)
         profile&.increment(:unresolved_imports, visitor.unresolved_imports)
         reject_ignored_imports(visitor.imports, parse_result.comments)
@@ -88,7 +92,8 @@ module ArchUnit
 
     def ignore_directives(comments)
       comments.filter_map do |comment|
-        match = IGNORE_DIRECTIVE.match(comment.location.slice)
+        # A comment may hold bytes that are invalid in the file's encoding.
+        match = IGNORE_DIRECTIVE.match(comment.location.slice.scrub)
         next unless match
 
         [comment.location.start_line, comment.trailing?, directive_modules(match[:modules])]
@@ -116,12 +121,10 @@ module ArchUnit
     private_class_method :ignored_module?
 
     def resolved_import(located_import, resolver)
-      module_name, import_kind, line_number, end_line = located_import
+      module_name, import_kind, line_number, end_line, column, text = located_import
       ResolvedImport.new(
-        module_name: module_name,
-        import_kind: import_kind,
-        line_number: line_number,
-        end_line: end_line,
+        module_name: module_name, import_kind: import_kind, line_number: line_number,
+        end_line: end_line, column: column, text: text,
         resolved_path: resolver.resolve(module_name, import_kind)
       )
     end

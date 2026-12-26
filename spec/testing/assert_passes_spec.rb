@@ -47,8 +47,9 @@ RSpec.describe ArchUnit::Testing, '.assert_passes' do
       expect(error.result).to be_failed
       expect(error.message).to include(
         'Found 1 architecture violation:',
+        "Rule:     files in file 'lib/api.rb' should not depend on files in path 'lib/database.rb'",
         'File dependency violation',
-        "File 'lib/api.rb' depends on forbidden file 'lib/database.rb'."
+        "lib/api.rb:1:1 -> lib/database.rb   require_relative 'database'"
       )
     end
   end
@@ -73,7 +74,8 @@ RSpec.describe ArchUnit::Testing, '.assert_passes' do
     rule = rule_class.new
 
     expect(ArchUnit::ResultFactory).to receive(:from_violations)
-      .with([violation], expected_to_pass: true, rationale: nil).and_call_original
+      .with([violation], expected_to_pass: true, rationale: nil, description: nil)
+      .and_call_original
     expect { ArchUnit.assert_passes(rule) }.to raise_error(ArchUnit::AssertionFailure)
   end
 

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../../common/fluentapi/checkable'
+require_relative '../../common/identifier_text'
 require_relative '../../extraction/named_call_analysis'
 require_relative '../assertion/named_calls'
 require_relative 'file_rule_support'
@@ -21,6 +22,18 @@ module ArchUnit
           @names = immutable_names(names)
           @call_options = NamedCallOptions.resolve(call_options)
           freeze
+        end
+
+        # @api private
+        def archunit_rule_description
+          phrases = Common::FluentApi::RulePhrases
+          calls = names.map { |name| "'#{Common::IdentifierText.utf8(name)}'" }
+          receiver = call_options.receiver == :bare ? ' without an explicit receiver' : ''
+          phrases.description(
+            "#{phrases.subject('files', filters)} should not contain calls named " \
+            "#{phrases.list(calls, 'or')}#{receiver}",
+            filters
+          )
         end
 
         private

@@ -313,6 +313,12 @@ RSpec.describe ArchUnit::Extraction, '.extract_imports' do
     expect(extract.map(&:module_name)).to eq(['set'])
   end
 
+  it 'reads directives in a file whose comments hold bytes invalid in its encoding' do
+    create_file('lib/example.rb', "# caf\xE9\nrequire 'json' # archunit: ignore\nrequire 'set'\n".b)
+
+    expect(extract.map(&:module_name)).to eq(['set'])
+  end
+
   it 'applies a standalone directive to the immediately following line' do
     create_file('lib/example.rb', <<~RUBY)
       # archunit: ignore

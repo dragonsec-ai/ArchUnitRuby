@@ -19,6 +19,10 @@ RSpec.describe 'Cycle analysis on deep graphs' do
     expect(algorithms::JohnsonCycles.call(ring)).to eq([vertices])
   end
 
+  it 'finds no shortest cycles on a long chain without growing the Ruby call stack' do
+    expect(algorithms::ShortestCycles.call(chain)).to eq([])
+  end
+
   it 'finds no witnesses on a long chain and exactly one on a long ring' do
     ring = vertices.to_h { |vertex| [vertex, [(vertex + 1) % size]] }
     expect(algorithms::CycleWitnesses.call(chain)).to eq([])
