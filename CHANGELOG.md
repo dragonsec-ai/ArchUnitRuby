@@ -14,6 +14,11 @@
   hid dependencies on reopened models such as `User` and on namespaces such as Discourse's `Jobs`.
   Project files that reopen Ruby or locked-gem constants (`String` in `lib/core_ext`,
   `ActiveRecord::Base` in an initializer) no longer own them, which removes false edges.
+- With `rails_associations: true`, derive the class of an association without `class_name:` from
+  its name as Rails does (`has_many :payments` means `Payment`), using ActiveSupport's default
+  inflections; follow project superclass chains to Active Record, so STI subclasses count; and
+  merge literal `with_options` into the calls inside. Up to 1.2.0 these associations were counted
+  as unresolved and created no edge.
 - Skip the built-in tool folders `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`
   only at the project root. Up to 1.2.0 they were skipped at any depth, so domain folders such as
   `app/models/vendor` or `lib/gitlab/ci/build` were silently left out of every rule. Dot folders,

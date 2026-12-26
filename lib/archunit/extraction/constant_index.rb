@@ -45,7 +45,7 @@ module ArchUnit
       end
 
       def association_edges
-        resolver = RailsAssociationEdges.new(@definitions, @owners, @profile)
+        resolver = RailsAssociationEdges.new(@definitions, @owners, @ancestry, @profile)
         @visitors.flat_map { |source, visitor| resolver.from(source, visitor.associations.sites) }
       end
 

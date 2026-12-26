@@ -517,13 +517,15 @@ This compatibility option models existing legacy/engine code, not complete Rails
 
 <a id="rails-associations"></a>
 
-### Explicit Rails association class names (1.2+, opt-in)
+### Rails association class names (1.2+, opt-in)
 
-An association may name a model in a string, with no import or ordinary constant reference:
+An association names a model in a string or by Rails' naming convention, with no import or
+ordinary constant reference:
 
 ~~~ruby
 class Order < ApplicationRecord
   belongs_to :store, class_name: '::Storage::Store'
+  has_many :payments # Payment
 end
 ~~~
 
@@ -532,22 +534,29 @@ Use `ArchUnit::CheckOptions.new(rails_associations: true)` or
 `rails_imports` and `dependency_analysis`. It uses the same included-source declaration index
 as expanded mode, so it adds cold analysis work even if ordinary constant reads remain off.
 
-The supported sites are bare or `self.` calls directly in a named class body whose written
-superclass is `ApplicationRecord` or `ActiveRecord::Base` (optionally root-qualified).
+The supported sites are bare or `self.` calls in a named class body, directly or inside a
+`with_options` block without block parameters, when the class's project-declared superclass chain
+reaches `ApplicationRecord` or `ActiveRecord::Base` (optionally root-qualified), so an STI subclass
+such as `class Admin < User` counts when `User < ApplicationRecord`.
 Supported macros are `belongs_to`, `has_one`, `has_many` and `has_and_belongs_to_many`.
-Use a symbol association name and a literal quoted string or symbol as `class_name:`, with
-an optional literal lambda scope. Names use ASCII constant path segments. A string hash key such
-as `"class_name" => ...` is not a Rails symbol option. Dynamic values, keyword splats, duplicate
-keys, polymorphic targets,
-`as:`, `through:`, and names that would need inflection are unresolved. Indirect calls, custom
-macros, concerns, alternate receivers, and custom base-class chains are outside the scanned sites.
+Use a symbol association name, an optional literal lambda scope and literal keyword options. A
+literal quoted string or symbol `class_name:` names the class. Without one, the class is derived
+from the association name as Rails does, with ActiveSupport's default English inflections:
+`has_many :people` means `Person` and `belongs_to :billing_account` means `BillingAccount`. The
+app's own inflection rules are not read; an inferred name also matches the one declared class that
+differs from it only in case or underscores, which covers acronyms such as `OAuthToken`. Literal
+`with_options` keywords merge into the calls inside, as in Rails. Names use ASCII constant path
+segments. A string hash key such as `"class_name" => ...` is not a Rails symbol option. Dynamic
+values, keyword splats, duplicate keys, polymorphic targets, `as:` and `through:` are unresolved.
+Indirect calls, custom macros, concerns (`included do`) and alternate receivers are outside the
+scanned sites.
 
 With a leading `::`, lookup starts at root. Otherwise, names are tried under the model's full
 name, then enclosing namespaces, then root (with Rails' root-first exception when the supplied
 name equals the model's basename). This is a bounded approximation of [Active Record lookup](https://github.com/rails/rails/blob/v8.1.0/activerecord/lib/active_record/inheritance.rb#L242-L269):
 the first known candidate must have a class declaration in one included file. Ambiguous and
-non-class candidates are not guessed past. No Rails boot, class ancestry checks, autoload mapping,
-runtime aliases, overridden macro behavior, or custom inflection are evaluated.
+non-class candidates are not guessed past. No Rails boot, autoload mapping, runtime aliases,
+overridden macro behavior, or custom inflection rules are evaluated.
 
 The CLI reports `rails_association_sites`, `unresolved_rails_associations`, and
 `ambiguous_rails_associations` in enabled analysis scopes. They count only the supported call

@@ -107,7 +107,7 @@ module ArchUnit
         record_ancestor(full_name, superclass)
         return unless @associations && !full_name.include?(SINGLETON_SCOPE)
 
-        @associations.collect(full_name, static_name(superclass), node.body)
+        @associations.collect(full_name, node.body)
       end
 
       def nesting_only?(body)

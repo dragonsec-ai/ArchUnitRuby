@@ -20,6 +20,12 @@ module ArchUnit
         @resolved = {}
       end
 
+      # @return [Boolean] whether a project-declared ancestor chain of scope reaches one of names
+      def reaches?(scope, names)
+        each_ancestor(scope) { |ancestor| return true if names.include?(ancestor) }
+        false
+      end
+
       # @return [String, nil] the nearest ancestor of scope that declares head
       def declaring_ancestor(scope, head)
         return unless @written.key?(scope)
