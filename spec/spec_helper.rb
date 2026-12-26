@@ -7,8 +7,8 @@ if ENV['COVERAGE'] == 'true'
   SimpleCov.start do
     root File.expand_path('..', __dir__)
     enable_coverage :branch
-    track_files 'lib/**/*.rb'
-    add_filter { |source| !source.filename.tr('\\', '/').start_with?(library_prefix) }
+    cover 'lib/**/*.rb'
+    skip { |source| !source.filename.tr('\\', '/').start_with?(library_prefix) }
     minimum_coverage line: 98, branch: 90
   end
 end
