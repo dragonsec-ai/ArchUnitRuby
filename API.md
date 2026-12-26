@@ -415,9 +415,10 @@ values = ArchUnit.metrics.distance.instability.measure(options)
 ~~~
 
 Expanded analysis resolves supported lexical, compact, and root-qualified references to their
-definition files. Explicit superclass and mixin references also contribute edges. Missing or
-ambiguous definitions, inherited-member lookup, and dynamic metaprogramming stay unresolved under
-the bounded contract in the main guide. Namespaces that fail to stabilize within eight index passes
+definition files. Explicit superclass and mixin references also contribute edges. Unqualified names
+are looked up as Ruby does: lexical scopes, then project-declared superclasses and mixins, then the
+top level. Missing or ambiguous definitions, constants supplied only by ancestors outside the
+project, and dynamic metaprogramming stay unresolved under the bounded contract in the main guide. Namespaces that fail to stabilize within eight index passes
 fall back to import-only results. Unknown third-party constants do not create architecture violations.
 
 Declarations include ordinary `=` and conditional `||=`, with lexical/qualified/root-qualified

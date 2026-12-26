@@ -15,8 +15,9 @@ RSpec.describe SemanticStudy::Probes do
                                                         resolved_runtime_receiver: nil))
     expect(dynamic[:named_call_violations]).to eq(1)
     inherited = observations.find { |item| item[:name] == 'inherited_unqualified_constant' }
+    # Store resolves through the project superclass to Base::Store, never to the top-level Store.
     expect(inherited[:direct_file_boundary_violations]).to eq(0)
-    expect(inherited[:counters][:unresolved_constant_references]).to be_positive
+    expect(inherited[:counters][:unresolved_constant_references]).to eq(0)
     reopened = observations.find { |item| item[:name] == 'reopened_ambiguous_constant' }
     expect(reopened[:counters][:ambiguous_constant_references]).to be_positive
   end

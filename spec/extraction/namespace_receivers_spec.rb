@@ -106,10 +106,14 @@ RSpec.describe 'qualified declaration namespace dependencies' do
     expect(profile.counters.fetch(:ambiguous_constant_references)).to eq(0)
   end
 
-  it 'retains inherited-scope conservatism rather than guessing a root namespace' do
+  it 'resolves a subclass namespace receiver at the top level unless an ancestor declares it' do
     source('app/db/namespace.rb', 'module Db; end')
     source('lib/base.rb', 'class Base; end')
     source('app/api/request.rb', 'class Child < Base; class Db::Service; end; end')
+    expect(edges).to contain_exactly(have_attributes(target: 'lib/base.rb'),
+                                     have_attributes(target: 'app/db/namespace.rb'))
+    source('lib/base.rb', 'class Base; module Db; end; end')
+    ArchUnit::Extraction.clear_graph_cache
     expect(edges).to contain_exactly(have_attributes(target: 'lib/base.rb'))
   end
 

@@ -600,13 +600,22 @@ Qualified class/module declarations and `=`/`||=` writes also read their namespa
 definition of `Service` or `VALUE`. Root qualification and enclosing lexical lookup are preserved;
 unknown or reopened namespace owners remain unresolved or ambiguous.
 
+Unqualified names follow Ruby's lookup order: the lexical scopes, then the superclasses and the
+`include`d, `prepend`ed or `extend`ed modules that the project declares, then the top level. So
+`class Order < ApplicationRecord` can depend on `PaymentService`, and `class Request < Base`
+resolves `TOKEN` to `Base::TOKEN` before a top-level `TOKEN`. A `class << self` body is a scope of
+its own: like Ruby, it searches the `extend`ed modules but not the superclass's constants. Blocks
+such as a concern's `included do` keep the scope they are written in. Ancestors defined outside the
+project (Rails base classes, gems) are not read, so a constant only they supply falls through to the
+top level, as in packwerk. `const_set` and `autoload` with a literal name declare that constant; a
+`const_set` whose name cannot be read stops the top-level fallback in that namespace, because it
+could shadow any name there.
+
 References with multiple definition files (reopened classes/modules), missing definitions, and
 dynamic definitions are omitted, never assigned to an arbitrary file. `Alias = Original` defines
 `Alias` in its own file and records the reference to `Original`; lookup through aliases such as
-`Alias::Child` is not followed. Inherited constant members and singleton-class lexical lookup are
-not modeled. Unqualified root fallback is conservatively suppressed in scopes with an explicit
-superclass, mixins, or dynamic constant operations. Use explicit `::Namespace::Constant` references
-or import rules where those limits matter. Static analysis does not establish runtime load order
+`Alias::Child` is not followed. Use explicit `::Namespace::Constant` references or import rules
+where those limits matter. Static analysis does not establish runtime load order
 or whether a conditional use executes. Qualified declaration owners are stabilized before lookup;
 if they do not stabilize within eight index passes, the project contributes imports only and its
 constant uses are counted as unresolved.

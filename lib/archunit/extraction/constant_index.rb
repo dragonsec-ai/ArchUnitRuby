@@ -1,12 +1,16 @@
 # frozen_string_literal: true
 
+require_relative 'constant_ancestry'
 require_relative 'constant_dependency_edge'
 require_relative 'constant_visitor'
+require_relative 'lexical_scope'
 require_relative 'rails_association_edges'
 
 module ArchUnit
   module Extraction
     # Bounded project definition index. Unknown/ambiguous names never invent file targets.
+    # A reference resolves as Ruby looks it up: the lexical scopes, then the project-declared
+    # ancestors of the innermost scope, then the top level.
     class ConstantIndex
       Location = Data.define(:source, :line_number, :class_declaration)
       MAX_NAMESPACE_PASSES = 8
@@ -18,7 +22,8 @@ module ArchUnit
         @visitors = stabilized_visitors
         @definitions = definition_locations
         @namespaces = namespace_names(@visitors)
-        @inherited_namespaces = @visitors.values.flat_map(&:inherited_namespaces).to_set
+        @dynamic_namespaces = @visitors.values.flat_map(&:dynamic_namespaces).to_set
+        @ancestry = ConstantAncestry.new(@visitors.values.flat_map(&:ancestors), @namespaces)
       end
 
       def edges(include_constants: true)
@@ -101,10 +106,13 @@ module ArchUnit
         name = reference.name
         return name.delete_prefix('::') if name.start_with?('::')
 
-        head = name.split('::').first
-        owner = reference.nesting.find { |scope| @namespaces.include?("#{scope}::#{head}") }
-        return "#{owner}::#{name}" if owner
-        return if @inherited_namespaces.include?(reference.inherited_scope)
+        lexical = LexicalScope.resolve(name, reference.nesting, @namespaces)
+        return lexical if lexical
+
+        scope = reference.inherited_scope
+        ancestor = @ancestry.declaring_ancestor(scope, name.split('::', 2).first)
+        return "#{ancestor}::#{name}" if ancestor
+        return if @dynamic_namespaces.include?(scope)
 
         name
       end

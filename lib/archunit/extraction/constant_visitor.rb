@@ -1,19 +1,23 @@
 # frozen_string_literal: true
 
 require 'prism'
+require_relative 'constant_scope_calls'
 require_relative 'rails_association_calls'
 require_relative 'static_constant_name'
 
 module ArchUnit
   module Extraction
     # Collects declarations and uses with Ruby's lexical (not textual path) nesting.
+    # A reference's inherited_scope is the innermost scope, whose ancestors Ruby searches after the
+    # lexical scopes and before the top level.
     class ConstantVisitor < Prism::Visitor
       include StaticConstantName
+      include ConstantScopeCalls
 
       Definition = Data.define(:name, :line_number, :class_declaration)
       Reference = Data.define(:name, :nesting, :inherited_scope, :line_number, :end_line)
 
-      attr_reader :definitions, :references, :inherited_namespaces, :associations
+      attr_reader :definitions, :references, :ancestors, :dynamic_namespaces, :associations
 
       def initialize(namespace_names: nil, rails_associations: false)
         super()
@@ -21,19 +25,20 @@ module ArchUnit
         @definitions = []
         @references = []
         @nesting = []
-        @inherited_namespaces = []
+        @ancestors = []
+        @dynamic_namespaces = []
         @associations = RailsAssociationCalls.new if rails_associations
       end
 
       def visit_class_node(node)
         visit_namespace_receiver(node.constant_path)
         visit(node.superclass)
-        visit_namespace(node, inherited: !node.superclass.nil?)
+        visit_namespace(node, superclass: node.superclass)
       end
 
       def visit_module_node(node)
         visit_namespace_receiver(node.constant_path)
-        visit_namespace(node, inherited: false)
+        visit_namespace(node, superclass: nil)
       end
 
       def visit_constant_write_node(node)
@@ -63,20 +68,8 @@ module ArchUnit
       end
 
       def visit_call_node(node)
-        if %i[include prepend extend const_set remove_const autoload].include?(node.name) &&
-           !@nesting.empty?
-          @inherited_namespaces << @nesting.first
-        end
+        record_scope_call(node)
         super
-      end
-
-      def visit_singleton_class_node(node)
-        visit(node.expression)
-        previous = @dynamic_scope
-        @dynamic_scope = true
-        visit(node.body)
-      ensure
-        @dynamic_scope = previous
       end
 
       private
@@ -86,12 +79,12 @@ module ArchUnit
         visit(path.parent) if path.is_a?(Prism::ConstantPathNode) && static_name(path)
       end
 
-      def visit_namespace(node, inherited:)
+      def visit_namespace(node, superclass:)
         name = static_name(node.constant_path)
         return unless name
 
         full_name = declaration_name(name)
-        record_namespace(node, full_name, inherited)
+        record_namespace(node, full_name, superclass)
         previous = @nesting
         @nesting = [full_name, *previous]
         visit(node.body)
@@ -99,12 +92,15 @@ module ArchUnit
         @nesting = previous if previous
       end
 
-      def record_namespace(node, full_name, inherited)
+      def record_namespace(node, full_name, superclass)
         define_constant(full_name, node.constant_path, class_declaration: node.is_a?(Prism::ClassNode))
-        @inherited_namespaces << full_name if inherited
-        return unless @associations && inherited && !@dynamic_scope
+        return unless superclass
 
-        @associations.collect(full_name, static_name(node.superclass), node.body)
+        # The superclass is evaluated in the enclosing scope, before the class body opens.
+        record_ancestor(full_name, superclass)
+        return unless @associations && !full_name.include?(SINGLETON_SCOPE)
+
+        @associations.collect(full_name, static_name(superclass), node.body)
       end
 
       def declaration_name(name)
@@ -121,15 +117,11 @@ module ArchUnit
       end
 
       def define_constant(name, node, class_declaration: false)
-        return if @dynamic_scope
-
         line_number = node.location.start_line
         @definitions << Definition.new(name:, line_number:, class_declaration:)
       end
 
       def record_reference(name, node)
-        return if @dynamic_scope && !name.start_with?('::')
-
         @references << Reference.new(
           name:, nesting: @nesting.dup.freeze, inherited_scope: @nesting.first,
           line_number: node.location.start_line, end_line: node.location.end_line

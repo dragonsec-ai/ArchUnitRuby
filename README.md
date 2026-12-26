@@ -219,8 +219,8 @@ violations = rule.check(options)
 
 Expanded analysis builds a project-wide constant index and resolves references on a cold check.
 Expect extra time and memory, especially on large projects; repeated checks can reuse the cached
-graph. A green result still is not proof of runtime behavior: ambiguous, inherited, and dynamic
-lookups can remain unresolved. Verify your rule against a known violation before relying on it in CI.
+graph. A green result still is not proof of runtime behavior: ambiguous and dynamic lookups, and
+constants supplied by classes outside the project, can remain unresolved. Verify your rule against a known violation before relying on it in CI.
 [Resolution details](GUIDE.md#analysis) · [Options and caching](API.md#check-options)
 
 <a id="development-cli"></a>
@@ -266,8 +266,8 @@ has normal Ruby behavior.
 - Empty subject selections fail by default; they are usually a typo, not a clean architecture.
 - Malformed included Ruby raises `SourceParseError`. Exclude identified generator templates
   explicitly; a rule selector does not narrow whole-project source discovery.
-- Runtime-derived imports, ambiguous constants, inherited lookup, and metaprogramming can stay
-  unresolved. Passing a policy describes the resolved static model—not complete runtime behavior.
+- Runtime-derived imports, ambiguous constants, constants inherited from outside the project, and
+  metaprogramming can stay unresolved. Passing a policy describes the resolved static model—not complete runtime behavior.
 - Whole-project exclusions and rule selectors serve different purposes. Source symlinks are skipped;
   cached graphs require explicit clearing after edits in a long-lived process.
 - Full method-call/signature protocols and semantic component selectors are **not shipped**.

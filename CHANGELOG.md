@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Resolve unqualified constants in subclasses, in classes and modules that `include`, `prepend` or
+  `extend` a module, and in `class << self` bodies, in Ruby's lookup order: lexical scopes, then
+  the superclasses and mixins the project declares, then the top level. Up to 1.2.0 expanded
+  analysis dropped these references, so most Rails models, concerns and jobs reported no constant
+  dependencies at all. A `const_set` whose name cannot be read still stops the top-level fallback in
+  its namespace. Newly resolved references can reveal previously missed violations.
 - Skip the built-in tool folders `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`
   only at the project root. Up to 1.2.0 they were skipped at any depth, so domain folders such as
   `app/models/vendor` or `lib/gitlab/ci/build` were silently left out of every rule. Dot folders,
