@@ -250,7 +250,7 @@ rule = ArchUnit.project_files.in_path('app/**/*.rb').should.have_no_cycles
 ArchUnit.assert_passes(rule)
 ~~~
 
-By default a failing cycle rule reports every elementary cycle. With
+By default a failing cycle rule reports the shortest cycle through each file on a cycle. With
 `ArchUnit::CheckOptions.new(cycle_reporting: :witness)` (1.2+) it reports one concrete cycle per
 cyclic group instead; either way the whole selection is checked.
 
@@ -420,7 +420,7 @@ Pass an `ArchUnit::CheckOptions` to `rule.check`, to any assertion, or to the RS
 | `source_exclusions` (1.1+) | `[]` | Extra project-relative globs to leave out, without editing `.archignore` |
 | `rails_imports` (1.1+) | `false` | Recognize static `require_dependency` calls |
 | `rails_associations` (1.2+) | `false` | Follow literal `class_name:` values in supported Active Record associations |
-| `cycle_reporting` (1.2+) | `:exhaustive` | `:witness` reports one concrete cycle per cyclic group |
+| `cycle_reporting` (1.2+) | `:shortest` | `:exhaustive` lists every elementary cycle; `:witness` reports one concrete cycle per cyclic group |
 | `logging` | `nil` | An `ArchUnit::LoggingOptions` value for this check |
 
 Logging is off by default and belongs to one check; there is no process-wide configuration.
