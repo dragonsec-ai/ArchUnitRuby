@@ -8,6 +8,7 @@ require_relative 'extract_imports'
 require_relative 'resolve_load_paths'
 require_relative 'constant_index'
 require_relative 'dependency_context'
+require_relative 'analysis_mode'
 
 module ArchUnit
   # Turns statically resolvable Ruby imports into dependency edges.
@@ -18,6 +19,7 @@ module ArchUnit
       options = Common::FluentApi::CheckOptions.resolve(options)
       source_files = enumerate_source_files(project_root, exclude_patterns:, options:)
       root = Pathname.new(path_value(project_root)).expand_path.realpath
+      options = AnalysisMode.resolve(options, root)
       load_paths = LoadPaths.resolve(
         root, explicit_paths: options.load_paths, source_files:
       )

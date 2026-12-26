@@ -25,7 +25,8 @@ module ArchUnit
         # @param logging [LoggingOptions, nil] per-check logging configuration
         # @param clear_cache [Boolean] rebuild the dependency graph for this check
         # @param load_paths [Array<String, Pathname>] additional project-contained source roots
-        # @param dependency_analysis [Symbol] :imports or opt-in :imports_and_constants
+        # @param dependency_analysis [Symbol] :auto (default) picks :imports_and_constants for
+        #   Rails and Zeitwerk projects and :imports otherwise; or name a mode explicitly
         # @param rails_imports [Boolean] opt into static Rails require_dependency syntax
         # @param rails_associations [Boolean] opt into explicit Rails association class names
         # @param source_exclusions [Array<String>] additional project-relative source globs
@@ -33,7 +34,7 @@ module ArchUnit
         #   (default), every cycle path (:exhaustive), or one :witness per cyclic component
         def initialize( # rubocop:disable Metrics/ParameterLists
           allow_empty_tests: false, logging: nil, clear_cache: false, load_paths: [],
-          dependency_analysis: :imports, rails_imports: false, source_exclusions: [],
+          dependency_analysis: :auto, rails_imports: false, source_exclusions: [],
           rails_associations: false, cycle_reporting: :shortest
         )
           validate_boolean(allow_empty_tests, :allow_empty_tests)
@@ -57,6 +58,8 @@ module ArchUnit
           clear_cache
         end
 
+        # @return [Boolean] whether constant references are analysed. :auto is resolved for each
+        #   project root when its graph is built, so it answers false here.
         def constant_references?
           dependency_analysis == :imports_and_constants
         end
@@ -72,8 +75,9 @@ module ArchUnit
         private
 
         def validate_modes(dependency_analysis, cycle_reporting)
-          unless %i[imports imports_and_constants].include?(dependency_analysis)
-            raise ArgumentError, 'dependency_analysis must be :imports or :imports_and_constants'
+          unless %i[auto imports imports_and_constants].include?(dependency_analysis)
+            raise ArgumentError,
+                  'dependency_analysis must be :auto, :imports or :imports_and_constants'
           end
           return if %i[exhaustive shortest witness].include?(cycle_reporting)
 

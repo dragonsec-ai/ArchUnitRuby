@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Analyse constant references by default in Rails and Zeitwerk projects. The new default,
+  `dependency_analysis: :auto` (`--dependency-analysis auto`), picks `:imports_and_constants` for a
+  project root with `config/application.rb`, or whose `Gemfile.lock`/`gems.locked` lists `rails`,
+  `railties` or `zeitwerk` among its DEPENDENCIES or as a requirement of its own PATH gems, and
+  `:imports` for every other project. Up to 1.2.0 the default was always `:imports`, which saw
+  almost none of a Rails app's dependencies, so boundary rules passed without checking anything
+  (Mastodon: 0 of the 127 layer violations that packwerk reports; now all 127). Rails rules can now
+  report real violations, and cold checks of large Rails apps take more time and memory
+  (Discourse: about 10 s and 1.1 GB instead of 7 s and 60 MB). An explicit mode is honoured
+  unchanged. `archunit check --baseline` keeps the mode its entries were recorded with unless
+  `--dependency-analysis` is given, so existing baselines keep matching.
 - Report the shortest cycle through each file on a cycle by default (`cycle_reporting: :shortest`,
   `--cycle-reporting shortest`), each cycle once. Up to 1.2.0 the default listed every elementary
   cycle, which grows exponentially: with constant analysis, `in_path('app/**/*.rb')` on Mastodon

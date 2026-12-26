@@ -197,17 +197,18 @@ report queries, and complete examples.
 
 ## Choosing the analysis mode
 
-The default `:imports` mode checks supported static `require`, `require_relative`,
-`autoload`, and `load` calls. It keeps existing rules compatible and avoids the cost and
-uncertainty of inferring dependencies from constant names.
+`:imports` checks supported static `require`, `require_relative`, `autoload`, and `load` calls.
+`:imports_and_constants` also resolves constant references, which is how Rails and Zeitwerk code
+depends on other files. The default, `:auto`, picks one for each project root:
 
-| Your project | Start with | Why |
+| Your project | `:auto` uses | Why |
 | --- | --- | --- |
-| Rails/Zeitwerk or another autoloaded app | `:imports_and_constants` | Cross-layer constant uses often have no explicit import. |
-| Gem or app with explicit imports | `:imports` | Checks the declared dependencies without building a constant index. |
+| Rails app (`config/application.rb`), or a project whose lockfile shows it depends on `rails`, `railties` or `zeitwerk` itself | `:imports_and_constants` | Cross-layer constant uses usually have no explicit import. |
+| Any other gem or app | `:imports` | Checks the declared dependencies without building a constant index. |
 
-The Rails preset defines folder boundaries; it does **not** switch analysis modes. In imports-only
-mode, a green check can miss an autoloaded dependency. Opt in when checking autoloaded code:
+Up to 1.2 the default was always `:imports`, so rules on Rails apps passed without seeing most
+dependencies. Pass a mode explicitly to override the choice, for example to analyse constants in
+another autoloaded project:
 
 <!-- example:expanded-options -->
 ~~~ruby
@@ -233,7 +234,7 @@ These commands require ArchUnitRuby 1.1 or newer. They are not available in 1.0.
 bundle exec archunit init
 # Review and customize the generated .archunit.rb before running it.
 bundle exec archunit check
-bundle exec archunit check --format json --dependency-analysis imports_and_constants
+bundle exec archunit check --format json --dependency-analysis imports
 bundle exec archunit explain
 ~~~
 

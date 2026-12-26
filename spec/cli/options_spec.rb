@@ -5,7 +5,7 @@ require 'archunit/cli'
 RSpec.describe ArchUnit::CLI::Options do
   let(:root) { File.expand_path('../..', __dir__) }
 
-  it 'defaults to check, import analysis and a configuration in the selected root' do
+  it 'defaults to check, the analysis auto-detected for the root and its configuration' do
     options = described_class.new([], cwd: root).parse!
 
     expect(options.command).to eq('check')
