@@ -51,7 +51,7 @@ module ArchUnit
       def record_declaring_call(node, argument)
         name = literal_constant_name(argument)
         if name
-          define_constant(qualify(name), node)
+          define_constant(qualify(name), node, reopening: node.name == :autoload)
         elsif node.name == :const_set && !@nesting.empty?
           @dynamic_namespaces << @nesting.first
         end

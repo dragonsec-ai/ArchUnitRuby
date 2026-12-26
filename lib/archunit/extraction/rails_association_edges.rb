@@ -6,8 +6,9 @@ module ArchUnit
   module Extraction
     # Bounded Active Record name lookup over the same definitions as constant analysis.
     class RailsAssociationEdges
-      def initialize(definitions, profile)
+      def initialize(definitions, owners, profile)
         @definitions = definitions
+        @owners = owners
         @profile = profile
       end
 
@@ -20,8 +21,8 @@ module ArchUnit
 
       def resolve(source, site)
         locations = candidate_locations(site)
+        return unmodeled(:ambiguous_rails_associations) if locations == ConstantOwners::AMBIGUOUS
         return unmodeled(:unresolved_rails_associations) if locations.empty?
-        return unmodeled(:ambiguous_rails_associations) if locations.map(&:source).uniq.length > 1
 
         location = locations.find(&:class_declaration)
         return unmodeled(:unresolved_rails_associations) unless location
@@ -30,10 +31,10 @@ module ArchUnit
       end
 
       def candidate_locations(site)
-        return [] unless site.name
+        return ConstantOwners::NONE unless site.name
 
         name = candidates(site).find { |candidate| @definitions.key?(candidate) }
-        @definitions.fetch(name, [])
+        name ? @owners.locations(name) : ConstantOwners::NONE
       end
 
       def candidates(site)

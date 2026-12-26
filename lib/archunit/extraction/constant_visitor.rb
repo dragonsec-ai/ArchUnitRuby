@@ -14,8 +14,13 @@ module ArchUnit
       include StaticConstantName
       include ConstantScopeCalls
 
-      Definition = Data.define(:name, :line_number, :class_declaration)
+      # reopening: a class or module body that only nests further declarations
+      Definition = Data.define(:name, :line_number, :class_declaration, :reopening)
       Reference = Data.define(:name, :nesting, :inherited_scope, :line_number, :end_line)
+      NESTED_DECLARATIONS = [
+        Prism::ClassNode, Prism::ModuleNode, Prism::ConstantWriteNode, Prism::ConstantPathWriteNode,
+        Prism::ConstantOrWriteNode, Prism::ConstantPathOrWriteNode
+      ].freeze
 
       attr_reader :definitions, :references, :ancestors, :dynamic_namespaces, :associations
 
@@ -93,7 +98,9 @@ module ArchUnit
       end
 
       def record_namespace(node, full_name, superclass)
-        define_constant(full_name, node.constant_path, class_declaration: node.is_a?(Prism::ClassNode))
+        define_constant(full_name, node.constant_path,
+                        class_declaration: node.is_a?(Prism::ClassNode),
+                        reopening: superclass.nil? && nesting_only?(node.body))
         return unless superclass
 
         # The superclass is evaluated in the enclosing scope, before the class body opens.
@@ -101,6 +108,11 @@ module ArchUnit
         return unless @associations && !full_name.include?(SINGLETON_SCOPE)
 
         @associations.collect(full_name, static_name(superclass), node.body)
+      end
+
+      def nesting_only?(body)
+        body.is_a?(Prism::StatementsNode) &&
+          body.body.all? { |statement| NESTED_DECLARATIONS.include?(statement.class) }
       end
 
       def declaration_name(name)
@@ -116,9 +128,9 @@ module ArchUnit
         @nesting.empty? ? name : "#{@nesting.first}::#{name}"
       end
 
-      def define_constant(name, node, class_declaration: false)
+      def define_constant(name, node, class_declaration: false, reopening: false)
         line_number = node.location.start_line
-        @definitions << Definition.new(name:, line_number:, class_declaration:)
+        @definitions << Definition.new(name:, line_number:, class_declaration:, reopening:)
       end
 
       def record_reference(name, node)

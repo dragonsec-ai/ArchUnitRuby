@@ -33,7 +33,7 @@ module ArchUnit
       indexed = options.constant_references? || options.rails_associations?
       analyses = indexed ? parse_sources(root, source_files, profile) : {}
       edges = source_edges(source_files, context, analyses)
-      edges.concat(indexed_edges(analyses, options, profile)) if indexed
+      edges.concat(indexed_edges(root, analyses, options, profile)) if indexed
       edges.freeze
     end
     private_class_method :extract_dependencies_from
@@ -55,10 +55,12 @@ module ArchUnit
     end
     private_class_method :parse_sources
 
-    def indexed_edges(analyses, options, profile)
+    def indexed_edges(root, analyses, options, profile)
       ExtractionProfile.measure(profile, :constant_indexing) do
-        ConstantIndex.new(analyses, profile:, rails_associations: options.rails_associations?)
-                     .edges(include_constants: options.constant_references?)
+        index = ConstantIndex.new(
+          analyses, root:, profile:, rails_associations: options.rails_associations?
+        )
+        index.edges(include_constants: options.constant_references?)
       end
     end
     private_class_method :indexed_edges

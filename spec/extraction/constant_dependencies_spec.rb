@@ -58,7 +58,8 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     source('lib/compact.rb', 'module Outer::Compact; TOKEN; ::TOKEN; Outer::TOKEN; end')
 
     expect(targets('lib/nested.rb')).to eq(['lib/outer.rb'])
-    expect(targets('lib/compact.rb')).to eq(%w[lib/root.rb lib/outer.rb])
+    # module Outer::Compact also reads Outer, which lib/outer.rb owns by name.
+    expect(targets('lib/compact.rb')).to eq(%w[lib/outer.rb lib/root.rb])
   end
 
   it 'does not fall back to another namespace when a nearer head shadows it' do

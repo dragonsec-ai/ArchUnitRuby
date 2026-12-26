@@ -8,6 +8,12 @@
   analysis dropped these references, so most Rails models, concerns and jobs reported no constant
   dependencies at all. A `const_set` whose name cannot be read still stops the top-level fallback in
   its namespace. Newly resolved references can reveal previously missed violations.
+- Choose one owner for a constant declared in several files, as Zeitwerk does: the file whose path
+  names it, else the only file whose body does more than nest declarations; test files never take
+  ownership. Up to 1.2.0 every such constant was ambiguous and its references were dropped, which
+  hid dependencies on reopened models such as `User` and on namespaces such as Discourse's `Jobs`.
+  Project files that reopen Ruby or locked-gem constants (`String` in `lib/core_ext`,
+  `ActiveRecord::Base` in an initializer) no longer own them, which removes false edges.
 - Skip the built-in tool folders `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`
   only at the project root. Up to 1.2.0 they were skipped at any depth, so domain folders such as
   `app/models/vendor` or `lib/gitlab/ci/build` were silently left out of every rule. Dot folders,

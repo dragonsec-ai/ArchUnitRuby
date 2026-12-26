@@ -2,7 +2,9 @@
 
 require_relative 'constant_ancestry'
 require_relative 'constant_dependency_edge'
+require_relative 'constant_owners'
 require_relative 'constant_visitor'
+require_relative 'external_constants'
 require_relative 'lexical_scope'
 require_relative 'rails_association_edges'
 
@@ -10,17 +12,19 @@ module ArchUnit
   module Extraction
     # Bounded project definition index. Unknown/ambiguous names never invent file targets.
     # A reference resolves as Ruby looks it up: the lexical scopes, then the project-declared
-    # ancestors of the innermost scope, then the top level.
+    # ancestors of the innermost scope, then the top level. ConstantOwners then picks the file.
     class ConstantIndex
-      Location = Data.define(:source, :line_number, :class_declaration)
+      Location = Data.define(:source, :line_number, :class_declaration, :reopening)
       MAX_NAMESPACE_PASSES = 8
 
-      def initialize(analyses, profile: nil, rails_associations: false)
+      # @param root [Pathname, nil] the project root, whose lockfile names the gems' constants
+      def initialize(analyses, root: nil, profile: nil, rails_associations: false)
         @analyses = analyses
         @profile = profile
         @rails_associations = rails_associations
         @visitors = stabilized_visitors
         @definitions = definition_locations
+        @owners = ConstantOwners.new(@definitions, ExternalConstants.load(root))
         @namespaces = namespace_names(@visitors)
         @dynamic_namespaces = @visitors.values.flat_map(&:dynamic_namespaces).to_set
         @ancestry = ConstantAncestry.new(@visitors.values.flat_map(&:ancestors), @namespaces)
@@ -41,7 +45,7 @@ module ArchUnit
       end
 
       def association_edges
-        resolver = RailsAssociationEdges.new(@definitions, @profile)
+        resolver = RailsAssociationEdges.new(@definitions, @owners, @profile)
         @visitors.flat_map { |source, visitor| resolver.from(source, visitor.associations.sites) }
       end
 
@@ -85,7 +89,7 @@ module ArchUnit
           visitor.definitions.each do |definition|
             map[definition.name] << Location.new(
               source:, line_number: definition.line_number,
-              class_declaration: definition.class_declaration
+              class_declaration: definition.class_declaration, reopening: definition.reopening
             )
           end
         end
@@ -94,9 +98,9 @@ module ArchUnit
 
       def resolve_edge(source, reference)
         name = resolve_name(reference)
-        locations = name ? @definitions.fetch(name, []) : []
+        locations = name ? @owners.locations(name) : ConstantOwners::NONE
+        return unresolved(:ambiguous_constant_references) if locations == ConstantOwners::AMBIGUOUS
         return unresolved(:unresolved_constant_references) if locations.empty?
-        return unresolved(:ambiguous_constant_references) if locations.map(&:source).uniq.length > 1
 
         kind = Common::Extraction::ImportKind::CONSTANT_REFERENCE
         ConstantDependencyEdge.build(source, reference, locations.first, kind)

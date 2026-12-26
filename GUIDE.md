@@ -591,14 +591,16 @@ requested child is missing.
 
 Ordinary `=` and conditional `||=` constant declarations are indexed, including qualified and
 root-qualified forms. A conditional declaration records a possible definition file, not proof that
-the assignment executes or its resulting value. Multiple candidate files stay ambiguous. Other
+the assignment executes or its resulting value. Several candidate files are settled by the owner
+rules below or stay ambiguous. Other
 compound writes (`&&=`, operators) and multiple-assignment declarations are not inferred as new
 definition owners; unsupported targets remain unresolved rather than inventing ownership.
 
 Qualified class/module declarations and `=`/`||=` writes also read their namespace receiver:
 `class Db::Service` and `Db::VALUE = 42` depend on the unique file defining `Db`, not on a prior
 definition of `Service` or `VALUE`. Root qualification and enclosing lexical lookup are preserved;
-unknown or reopened namespace owners remain unresolved or ambiguous.
+unknown namespace owners, and reopened ones the owner rules below cannot settle, remain unresolved
+or ambiguous.
 
 Unqualified names follow Ruby's lookup order: the lexical scopes, then the superclasses and the
 `include`d, `prepend`ed or `extend`ed modules that the project declares, then the top level. So
@@ -611,8 +613,27 @@ top level, as in packwerk. `const_set` and `autoload` with a literal name declar
 `const_set` whose name cannot be read stops the top-level fallback in that namespace, because it
 could shadow any name there.
 
-References with multiple definition files (reopened classes/modules), missing definitions, and
-dynamic definitions are omitted, never assigned to an arbitrary file. `Alias = Original` defines
+When a constant is declared in several files, its owner is chosen the way Zeitwerk loads it. The
+file whose path names the constant below an autoload root wins: `app/models/user.rb` owns `User`
+although `app/models/user/preferences.rb` reopens it. Roots are recognized by shape at any depth (a
+`lib` directory, `app/<kind>` and `app/<kind>/concerns`, so packs and engines count), and names
+compare without case or underscores, so `activitypub/` matches `ActivityPub`. A constant declared
+inside a named file's namespace, such as `Discourse::InvalidAccess` in `lib/discourse.rb`, belongs
+to that file. Otherwise the only file whose declaration does more than nest classes, modules or
+constants owns it: `module Jobs` with methods in `app/jobs/base.rb` owns `Jobs` against every
+`module Jobs; class Notify ...; end; end`. Files in `spec`/`test` folders and `*_spec.rb` or
+`*_test.rb` files never take ownership from production code.
+
+Constants of Ruby and its default libraries, and the top-level constants of the gems in the
+project's `Gemfile.lock` or `gems.locked` (GEM and GIT sources; PATH gems count as project code),
+belong to Ruby and those gems. A project file that reopens one, such as `String` in
+`lib/core_ext/string_ext.rb` or `ActiveRecord::Base` in an initializer, extends it without owning
+it, so using `String` is not a dependency on that file. A file named for such a constant, such as
+`lib/active_record/batch_touching.rb` for `ActiveRecord::BatchTouching`, still owns it. The lockfile
+is read as text, never evaluated.
+
+References whose owner these rules cannot settle (ambiguous), missing definitions, and dynamic
+definitions are omitted, never assigned to an arbitrary file. `Alias = Original` defines
 `Alias` in its own file and records the reference to `Original`; lookup through aliases such as
 `Alias::Child` is not followed. Use explicit `::Namespace::Constant` references or import rules
 where those limits matter. Static analysis does not establish runtime load order

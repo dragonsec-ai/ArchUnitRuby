@@ -417,14 +417,18 @@ values = ArchUnit.metrics.distance.instability.measure(options)
 Expanded analysis resolves supported lexical, compact, and root-qualified references to their
 definition files. Explicit superclass and mixin references also contribute edges. Unqualified names
 are looked up as Ruby does: lexical scopes, then project-declared superclasses and mixins, then the
-top level. Missing or ambiguous definitions, constants supplied only by ancestors outside the
-project, and dynamic metaprogramming stay unresolved under the bounded contract in the main guide. Namespaces that fail to stabilize within eight index passes
-fall back to import-only results. Unknown third-party constants do not create architecture violations.
+top level. A constant declared in several files belongs to the file named for it (Zeitwerk
+naming), else to the only file whose body does more than nest declarations; test files never take
+ownership, and project files that reopen Ruby or locked-gem constants do not own them. Missing or
+ambiguous definitions, constants supplied only by ancestors outside the project, and dynamic
+metaprogramming stay unresolved under the bounded contract in the main guide. Namespaces that fail
+to stabilize within eight index passes fall back to import-only results. Unknown third-party
+constants do not create architecture violations.
 
 Declarations include ordinary `=` and conditional `||=`, with lexical/qualified/root-qualified
-ownership and definition evidence. This does not predict runtime execution or load order. Multiple
-definition files remain ambiguous; update-only compound and multiple-assignment forms are not
-inferred as new declaration owners.
+ownership and definition evidence. This does not predict runtime execution or load order. When no
+owner rule settles a constant declared in several files it stays ambiguous; update-only compound and
+multiple-assignment forms are not inferred as new declaration owners.
 
 Expanded edges include `:constant_reference` in `import_kinds` and retain `DependencyEvidence` with
 names and source lines in `edge.evidence` and JSON reports. An import and a constant use supporting
@@ -558,7 +562,8 @@ affect violations, baselines or exit codes. No advisory field is emitted when th
 `imports` counts accepted static import expressions, including external imports.
 Unresolved imports count unsupported/dynamic import expressions; literal external gem imports are
 not counted as unresolved expressions. Unresolved/ambiguous constant observations can include
-external symbols, unsupported Ruby lookup, or definitions reopened across files. They are neither
+external symbols, unsupported Ruby lookup, or definitions reopened across files with no single
+owner. They are neither
 proven missed internal dependencies nor a semantic-completeness percentage. They do not change
 exit status; included parse failures remain errors. A passing policy only describes the statically
 resolved graph, not proof of complete runtime architecture. Warm timing profiles still measure
