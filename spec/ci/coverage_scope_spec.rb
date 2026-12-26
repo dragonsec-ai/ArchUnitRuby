@@ -13,8 +13,8 @@ RSpec.describe 'the enforced coverage scope' do
       require 'json'
       require 'rspec/core'
       require_relative 'spec/spec_helper'
-      SimpleCov.use_merging false
-      SimpleCov.at_exit {}
+      SimpleCov.merging false
+      SimpleCov.external_at_exit = true
       require_relative 'benchmark/extraction'
       settings = SimpleCov.minimum_coverage
       files = SimpleCov.result.files.map(&:filename)
