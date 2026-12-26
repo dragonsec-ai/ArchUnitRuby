@@ -410,8 +410,8 @@ the rule exists, and the regular expression each glob compiled to. Each referenc
 rules record deliberate design decisions. `ArchUnit.format_violations` knows no rule, so it prints
 the violations and the note only.
 
-Colors are used only on a terminal: failure headings are bold red and violation headings yellow.
-A non-empty `NO_COLOR` turns them off; otherwise `FORCE_COLOR` (unreleased) turns them on unless it
+By default, colors appear only on a terminal: failure headings are bold red and violation headings
+yellow. A non-empty `NO_COLOR` turns them off; otherwise `FORCE_COLOR` (unreleased) turns them on unless it
 is `0` or `false`; otherwise `TERM=dumb` and output that is not a terminal stay plain, so CI logs
 and coding agents get plain text. To format violations yourself, use
 `ArchUnit.format_violations(violations, color: false)`; `bundle exec archunit check --format json`
