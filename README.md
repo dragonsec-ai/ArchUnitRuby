@@ -189,8 +189,9 @@ rule, so it works with RSpec, Minitest, the CLI and `.because(...)` like any oth
 Override the folders with `ArchUnit::PresetOptions`, or describe any other policy with
 `project_layers`. [Presets guide](GUIDE.md#presets) · [Preset contract](API.md#presets)
 
-- **Rails and other autoloaded apps:** check with `dependency_analysis: :imports_and_constants`,
-  because Zeitwerk code often has no explicit `require`. See
+- **Rails and other autoloaded apps:** the default `:auto` analysis uses `:imports_and_constants`
+  for Rails and Zeitwerk projects, because Zeitwerk code often has no explicit `require`. Pass
+  `dependency_analysis: :imports_and_constants` for other autoloaded code. See
   [Choosing the analysis mode](#analysis).
 - **Existing codebases with known violations:** record them in a reviewed baseline; new violations
   and stale entries for fixed debt still fail the check. See [CLI and gradual adoption](#development-cli).
@@ -310,17 +311,18 @@ root. A selector that matches no files fails with `EmptyTestViolation` instead o
 
 ## 🔬 Choosing the Analysis Mode
 
-The default `:imports` mode checks supported static `require`, `require_relative`,
-`autoload`, and `load` calls. It keeps existing rules compatible and avoids the cost and
-uncertainty of inferring dependencies from constant names.
+`:imports` checks supported static `require`, `require_relative`, `autoload`, and `load` calls.
+`:imports_and_constants` also resolves constant references, which is how Rails and Zeitwerk code
+depends on other files. The default, `:auto`, picks one for each project root:
 
-| Your project | Start with | Why |
+| Your project | `:auto` uses | Why |
 | --- | --- | --- |
-| Rails/Zeitwerk or another autoloaded app | `:imports_and_constants` | Cross-layer constant uses often have no explicit import. |
-| Gem or app with explicit imports | `:imports` | Checks the declared dependencies without building a constant index. |
+| Rails app (`config/application.rb`), or a project whose lockfile shows it depends on `rails`, `railties` or `zeitwerk` itself | `:imports_and_constants` | Cross-layer constant uses usually have no explicit import. |
+| Any other gem or app | `:imports` | Checks the declared dependencies without building a constant index. |
 
-The Rails preset defines folder boundaries; it does **not** switch analysis modes. In imports-only
-mode, a green check can miss an autoloaded dependency. Opt in when checking autoloaded code:
+Up to 1.2 the default was always `:imports`, so rules on Rails apps passed without seeing most
+dependencies. Pass a mode explicitly to override the choice, for example to analyse constants in
+another autoloaded project:
 
 <!-- example:expanded-options -->
 ~~~ruby
@@ -346,7 +348,7 @@ These commands require ArchUnitRuby 1.1 or newer. They are not available in 1.0.
 bundle exec archunit init
 # Review and customize the generated .archunit.rb before running it.
 bundle exec archunit check
-bundle exec archunit check --format json --dependency-analysis imports_and_constants
+bundle exec archunit check --format json --dependency-analysis imports
 bundle exec archunit explain
 ~~~
 
@@ -415,7 +417,7 @@ Pass an `ArchUnit::CheckOptions` to `rule.check`, to any assertion, or to the RS
 | --- | --- | --- |
 | `allow_empty_tests` | `false` | Let a selector that matches nothing pass |
 | `clear_cache` | `false` | Rebuild the cached dependency graph for this check |
-| `dependency_analysis` | `:imports` | `:imports_and_constants` also follows project constant references |
+| `dependency_analysis` | `:auto` | `:imports_and_constants` also follows project constant references; `:auto` picks it for Rails and Zeitwerk projects, else `:imports` |
 | `load_paths` | `[]` | Extra project-contained source roots for resolving imports |
 | `source_exclusions` (1.1+) | `[]` | Extra project-relative globs to leave out, without editing `.archignore` |
 | `rails_imports` (1.1+) | `false` | Recognize static `require_dependency` calls |
@@ -460,8 +462,9 @@ SOURCE  ->  EXTRACT  ->  PROJECT  ->  ASSERT  ->  REPORT
 ~~~
 
 Extraction finds the project root from a `Gemfile` or gemspec, parses each included file with
-Prism once per graph build, and turns supported imports (plus the opt-in constant and Rails forms)
-into file-level edges. Projection relabels those edges as files, layers or slices; assertion
+Prism once per graph build, and turns supported imports (plus constant references when the
+analysis mode includes them, and the opt-in Rails forms) into file-level edges. Projection
+relabels those edges as files, layers or slices; assertion
 compares them with the rule and returns violations as data; reporting turns violations into test
 failures, messages or diagrams. No target source, Gemfile, gemspec, initializer or `const_missing`
 hook is executed. [What ArchUnitRuby extracts](GUIDE.md#analysis) · [Conventions](AGENTS.md)

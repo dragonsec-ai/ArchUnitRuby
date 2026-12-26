@@ -563,9 +563,11 @@ The CLI reports `rails_association_sites`, `unresolved_rails_associations`, and
 sites encountered and do not measure semantic coverage. An import and an association can share a
 file edge and retain separate evidence. Legacy checks and baselines are unchanged when disabled.
 
-### Constant References (Opt-in)
+### Constant References
 
-For autoloaded applications, enable dependencies from known project constants alongside imports:
+`dependency_analysis: :auto`, the default, enables constant references for Rails and Zeitwerk
+projects. For other autoloaded applications, enable dependencies from known project constants
+alongside imports explicitly:
 
 ~~~ ruby
 options = ArchUnit::CheckOptions.new(dependency_analysis: :imports_and_constants)
@@ -582,12 +584,22 @@ puts ArchUnit.project_slices.defined_by('app/(**)/').to_plantuml(options)
 values = ArchUnit.metrics.distance.instability.measure(options)
 ~~~
 
-The default remains `dependency_analysis: :imports` to preserve the meaning of existing rules and
-keep cold checks focused on explicit imports. Start there for gems and apps that declare their
-dependencies with `require` or `require_relative`. Start with `:imports_and_constants` for
-Rails/Zeitwerk or other autoloaded applications: a green imports-only check may simply mean the
-dependency was not represented in the import graph. `rails_imports: true` is a separate setting for
-legacy `require_dependency` calls, not a substitute for constant analysis.
+`:auto` resolves once per project root, when the graph is built: `:imports_and_constants` if the
+root has `config/application.rb`, or if its `Gemfile.lock` or `gems.locked` lists `rails`, `railties`
+or `zeitwerk` among its DEPENDENCIES or as a requirement of one of its PATH gems (a gemspec's runtime
+dependencies); `:imports` otherwise. Only paths and lockfile text are read; nothing is loaded. A gem
+that merely depends on another gem that uses Zeitwerk keeps `:imports`. Up to 1.2.0 the default was
+always `:imports`, so Rails rules passed without seeing most dependencies: a green imports-only check
+may simply mean the dependency was not represented in the import graph. Pass `:imports` to keep
+cold checks focused on explicit imports, or `:imports_and_constants` for another autoloaded project.
+`rails_imports: true` is a separate setting for legacy `require_dependency` calls, not a substitute
+for constant analysis, and `rails_associations: true` stays opt-in.
+
+The CLI resolves `--dependency-analysis auto` (the default) for its project root and reports the
+mode it used. `archunit check --baseline FILE` without `--dependency-analysis` keeps the mode the
+baseline's entries were recorded with, so baselines written by 1.2.0 and earlier keep matching; a
+baseline without entries uses the automatic choice. Regenerate a baseline with
+`archunit baseline --output FILE --force` to record it with constant analysis.
 
 Expanded mode indexes declarations from the same included source files, then resolves references
 to definition files. This adds cold-check time and memory, especially in larger projects; later
@@ -815,8 +827,9 @@ Overlapping observed membership raises UserError instead of choosing a layer sil
 patterns can be overridden with `PresetOptions.folders` (String or Array of source globs per layer).
 Unknown/duplicate keys and empty patterns are errors. For arbitrary policies use `project_layers`.
 The Rails preset is opinionated and expects a services layer; it is not full Rails/DDD verification
-and does not automatically enable `rails_imports`, constant analysis, or Rails association analysis.
-For a Zeitwerk app, pass expanded analysis at check time:
+and does not enable `rails_imports` or Rails association analysis. Constant analysis comes from the
+default `dependency_analysis: :auto` in a Rails app; for an autoloaded project that `:auto` does not
+recognize, pass expanded analysis at check time:
 
 ~~~ruby
 rule = ArchUnit.architecture_preset(:rails)
@@ -827,10 +840,11 @@ ArchUnit.assert_passes(rule, options)
 For a CLI-configured preset use `bundle exec archunit check --dependency-analysis imports_and_constants`.
 Neither option boots Rails or reproduces its runtime autoloading.
 
-As of 1.2, a passing imports-only Rails preset gets a CLI hint if all its
-layers contain files but no cross-file import connects any two selected files. A genuinely
-independent set of files can also trigger the hint. It is not a violation or a count of missed
-references, and it does not change the exit code. Plain Ruby, RSpec and Minitest checks stay silent.
+As of 1.2, a passing imports-only Rails preset (now only with an explicit `imports` mode) gets a
+CLI hint if all its layers contain files but no cross-file import connects any two selected files.
+A genuinely independent set of files can also trigger the hint. It is not a violation or a count
+of missed references, and it does not change the exit code. Plain Ruby, RSpec and Minitest checks
+stay silent.
 
 The [pinned Discourse canary](https://github.com/dragonsec-ai/ArchUnitRuby/blob/main/scripts/check_rails_zeitwerk_canary.rb)
 checks real controller, service, and model files from a Rails app without booting it. In a

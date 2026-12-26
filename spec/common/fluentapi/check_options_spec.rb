@@ -18,7 +18,7 @@ RSpec.describe ArchUnit::Common::FluentApi::CheckOptions do
       logging: nil,
       clear_cache: false,
       load_paths: [],
-      dependency_analysis: :imports,
+      dependency_analysis: :auto,
       rails_imports: false
     )
     expect(options.allow_empty_tests?).to be(false)
@@ -71,10 +71,12 @@ RSpec.describe ArchUnit::Common::FluentApi::CheckOptions do
 
   it 'supports explicit constant analysis and rejects unknown analysis modes' do
     expect(described_class.new).not_to be_constant_references
+    expect(described_class.new(dependency_analysis: :imports)).not_to be_constant_references
     expanded = described_class.new(dependency_analysis: :imports_and_constants)
     expect(expanded).to be_constant_references
-    expect { described_class.new(dependency_analysis: :dynamic) }
-      .to raise_error(ArgumentError, /dependency_analysis/)
+    expect { described_class.new(dependency_analysis: :dynamic) }.to raise_error(
+      ArgumentError, 'dependency_analysis must be :auto, :imports or :imports_and_constants'
+    )
   end
 
   it 'requires an explicit boolean Rails import opt-in and preserves immutable copies' do

@@ -14,6 +14,7 @@ require_relative 'graph_cache_key'
 require_relative 'analysis_profile'
 require_relative 'analysis_snapshot'
 require_relative 'analysis_observer'
+require_relative 'analysis_mode'
 require_relative 'graph_assembly'
 require_relative 'graph_views'
 require_relative 'named_call_analysis'
@@ -48,7 +49,7 @@ module ArchUnit
         root = ExtractionProfile.measure(profile, :project_discovery) do
           Pathname.new(locate_project(locator, working_directory:))
         end
-        resolved_graph(root, exclude_patterns, options, profile)
+        resolved_graph(root, exclude_patterns, AnalysisMode.resolve(options, root), profile)
       end
     end
     private_class_method :extract_graph_entry

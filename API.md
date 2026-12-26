@@ -364,7 +364,7 @@ options = ArchUnit::CheckOptions.new(
   allow_empty_tests: false,
   clear_cache: false,
   load_paths: ['components/billing/lib'],
-  dependency_analysis: :imports,
+  dependency_analysis: :auto,
   logging: logging
 )
 
@@ -376,7 +376,11 @@ when an empty scope is intentionally valid. Set `clear_cache: true` after modify
 project during one process. `load_paths` adds project-contained source roots without evaluating
 gemspecs or running application code.
 
-`dependency_analysis` defaults to `:imports`. Imports accept literal arguments and preceding local
+`dependency_analysis` defaults to `:auto`: `:imports_and_constants` for a project root with
+`config/application.rb` or a lockfile whose DEPENDENCIES or PATH gems require `rails`, `railties` or
+`zeitwerk`, else `:imports` (up to 1.2.0 the default was always `:imports`). The choice is made per
+project root when the graph is built and becomes part of graph-cache identity; `constant_references?`
+answers for the configured value, so it is false for `:auto`. Imports accept literal arguments and preceding local
 literal-string assignments in supported straight-line scopes. Aliases, mutation/escape, closures,
 reflection, and unsupported control flow invalidate inferred values; runtime paths are not guessed.
 
@@ -408,7 +412,8 @@ Use `--rails-associations` or `--no-rails-associations` in the CLI. Enabled scop
 baseline identities and report candidate, unresolved and ambiguous counts; disabled output and
 fingerprints stay unchanged. See [supported syntax and limitations](GUIDE.md#rails-associations).
 
-For autoloaded projects, opt into known project constant references alongside imports:
+Rails and Zeitwerk projects get known project constant references alongside imports by default
+(`:auto`). For other autoloaded projects, opt in explicitly:
 
 ~~~ruby
 options = ArchUnit::CheckOptions.new(dependency_analysis: :imports_and_constants)
@@ -469,11 +474,12 @@ Presets construct `LayeredArchitecture` rules and use existing assertion code. T
 observed files matching multiple layers with UserError; empty layers use the normal
 EmptyTestViolation defense unless explicitly permitted. CheckOptions controls analysis, exclusions,
 cache and logging as usual; source parse errors remain fatal. `.because` and framework matchers
-work normally. Rails conventions do not boot Rails or automatically turn on expanded/helper modes.
-For an autoloaded Rails app, pass
-`CheckOptions.new(dependency_analysis: :imports_and_constants)` to `check` or `assert_passes`
-(CLI: `--dependency-analysis imports_and_constants`). Otherwise, a check can pass without seeing
-references between mapped layers that have no imports. See [choosing a mode](README.md#analysis).
+work normally. Rails conventions do not boot Rails or turn on helper modes. The default
+`dependency_analysis: :auto` analyses constants in a Rails app; for an autoloaded project it does
+not recognize, pass `CheckOptions.new(dependency_analysis: :imports_and_constants)` to `check` or
+`assert_passes` (CLI: `--dependency-analysis imports_and_constants`). Otherwise, a check can pass
+without seeing references between mapped layers that have no imports. See
+[choosing a mode](README.md#analysis).
 These presets are not complete architecture/cycle/protocol verification; compose more rules or
 build arbitrary policies with `project_layers`.
 

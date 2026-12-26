@@ -4,6 +4,7 @@ require 'optparse'
 require_relative '../common/extraction/source_exclusions'
 require_relative 'baseline_options'
 require_relative 'cycle_reporting_options'
+require_relative 'dependency_analysis_options'
 
 module ArchUnit
   module CLI
@@ -12,6 +13,7 @@ module ArchUnit
     class Options
       include BaselineOptions
       include CycleReportingOptions
+      include DependencyAnalysisOptions
 
       attr_reader :command, :project_root, :config_path, :format, :dependency_analysis, :parser,
                   :rails_imports, :rails_associations, :load_paths, :source_exclusions
@@ -39,12 +41,17 @@ module ArchUnit
         end
 
         @config_path ||= File.join(project_root, '.archunit.rb')
-        @load_paths.freeze
-        @source_exclusions = Common::Extraction::SourceExclusions.normalize(@source_exclusions)
+        finish_settings
         self
       end
 
       private
+
+      def finish_settings
+        @dependency_analysis = resolved_dependency_analysis
+        @load_paths.freeze
+        @source_exclusions = Common::Extraction::SourceExclusions.normalize(@source_exclusions)
+      end
 
       def validate_arguments
         validate_baseline_options
@@ -108,10 +115,7 @@ module ArchUnit
       end
 
       def analysis_options(options)
-        options.on('--dependency-analysis MODE', %w[imports imports_and_constants],
-                   'Static analysis mode (default: imports)') do |value|
-          @dependency_analysis = value
-        end
+        dependency_analysis_option(options)
         options.on('--[no-]rails-imports', 'Opt into static require_dependency imports') do |value|
           @rails_imports = value
         end
