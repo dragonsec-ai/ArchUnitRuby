@@ -16,11 +16,7 @@ cycles, enforce conventions, measure code quality, and generate architecture dia
 rules in RSpec, Minitest, or plain Ruby. ArchUnitRuby analyzes source with Prism without booting
 your application. It is the Ruby member of the [ArchUnitEverything family](#community).
 
-🤖 **Agent native.** A failing rule tells coding agents, and people, which rule broke, why it
-exists and which line to change, so they fix the code rather than the rule. In our
-[pre-registered study](#what-our-study-found) with the TypeScript version, agents with
-architecture tests introduced no architecture violations; without any rules, 6% of their tickets
-did.
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
 
 _Inspired by the amazing ArchUnit library but we are not affiliated with ArchUnit._
 
