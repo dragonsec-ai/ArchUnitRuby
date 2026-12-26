@@ -33,17 +33,42 @@ RSpec.describe ArchUnit::CLI, 'bounded cycle reporting' do
 
   let(:flag) { %w[--cycle-reporting witness] }
 
-  it 'keeps the default payload and order identical to explicit exhaustive mode' do
-    legacy = invoke
-    expect(legacy).to eq(invoke('--cycle-reporting', 'exhaustive'))
-    expect(legacy.first).to eq(1)
-    expect(legacy.last.dig('summary', 'violation_count')).to eq(3)
-    expect(legacy.last).not_to have_key('cycle_reporting')
+  def details(json)
+    json.dig('rules', 0, 'violations').map { |violation| violation['details'] }
+  end
+
+  it 'reports the shortest cycle through each file by default' do
+    code, json = invoke
+    expect([code, json]).to eq(invoke('--cycle-reporting', 'shortest'))
+    expect(code).to eq(1)
+    # a -> b -> c -> a is the shortest cycle through no file, so it is not listed.
+    expect(details(json)).to eq(['Cycle: a.rb -> b.rb -> a.rb.', 'Cycle: a.rb -> c.rb -> a.rb.'])
+    expect(json).not_to have_key('cycle_reporting')
+  end
+
+  it 'keeps every cycle path for baselines unless a mode is given' do
+    code, json = invoke('--cycle-reporting', 'exhaustive')
+    expect(code).to eq(1)
+    expect(json.dig('summary', 'violation_count')).to eq(3)
+    expect(json).not_to have_key('cycle_reporting')
     expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
     bytes = @debt.binread
-    accepted = invoke('--baseline', @debt.to_s, '--cycle-reporting', 'exhaustive')
-    expect(accepted.last.dig('baseline', 'accepted_count')).to eq(3)
+    accepted = invoke('--baseline', @debt.to_s)
+    expect(accepted.first).to eq(0)
+    expect(accepted.last['baseline']).to include('accepted_count' => 3, 'stale_count' => 0)
     expect(@debt.binread).to eq(bytes)
+  end
+
+  it 'turns the extra paths of an exhaustive baseline into stale entries in shortest mode' do
+    expect(invoke('--output', @debt.to_s, command: 'baseline').first).to eq(0)
+    code, json = invoke('--baseline', @debt.to_s, '--cycle-reporting', 'shortest')
+    expect(code).to eq(1)
+    expect(json['baseline']).to include('accepted_count' => 2, 'new_count' => 0, 'stale_count' => 1)
+    shortest = %w[--cycle-reporting shortest]
+    expect(invoke('--output', @debt.to_s, '--force', *shortest, command: 'baseline').first).to eq(0)
+    code, json = invoke('--baseline', @debt.to_s, *shortest)
+    expect(code).to eq(0)
+    expect(json['baseline']).to include('accepted_count' => 2, 'stale_count' => 0)
   end
 
   it 'labels samples as witnesses in text and additive JSON without changing the failed exit' do

@@ -143,7 +143,7 @@ See ArchUnitRuby in action in the same screencast featured on the
 | Capability | Public entry point | Details |
 | --- | --- | --- |
 | File boundaries, external modules, naming, locations, custom predicates | `project_files` | [File rules](API.md#file-rules) |
-| Directed dependency cycles, with compact witnesses in 1.2 | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
+| Directed dependency cycles, reported as the shortest cycle through each file | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
 | Restrict calls by name in selected files | `should_not.contain_calls_named` — **1.2+** | [Named-call rules](API.md#named-method-calls) |
 | Select declared classes and require specific method signatures | `project_classes` — **1.2+** | [Class and method rules](API.md#class-declarations) |
 | Named-layer allowlists and blocklists | `project_layers` | [Layer rules](API.md#layer-rules) |
@@ -272,7 +272,8 @@ has normal Ruby behavior.
   cached graphs require explicit clearing after edits in a long-lived process.
 - Full method-call/signature protocols and semantic component selectors are **not shipped**.
   The [semantic evaluation](https://github.com/dragonsec-ai/ArchUnitRuby/blob/main/design/semantic-boundaries.md)
-  is a decision record, not feature parity. Dense cycle enumeration can still be expensive.
+  is a decision record, not feature parity. Opt-in exhaustive cycle enumeration can be very
+  expensive on dense graphs; the default reports the shortest cycle through each file.
 
 [Full analysis contract](GUIDE.md#analysis) · [Errors and troubleshooting](API.md#errors)
 

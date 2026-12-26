@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Report the shortest cycle through each file on a cycle by default (`cycle_reporting: :shortest`,
+  `--cycle-reporting shortest`), each cycle once. Up to 1.2.0 the default listed every elementary
+  cycle, which grows exponentially: with constant analysis, `in_path('app/**/*.rb')` on Mastodon
+  or Discourse did not finish within 90 and 120 seconds at 1 and 4 GB, against under 0.2 seconds
+  now. Fewer cycle violations are reported for the same graph; a rule passes or fails exactly as
+  before. Pass `cycle_reporting: :exhaustive` for the old list. The CLI keeps exhaustive reporting
+  for `baseline` and `check --baseline` unless `--cycle-reporting` is given, so existing baselines
+  keep matching.
 - Resolve unqualified constants in subclasses, in classes and modules that `include`, `prepend` or
   `extend` a module, and in `class << self` bodies, in Ruby's lookup order: lexical scopes, then
   the superclasses and mixins the project declares, then the top level. Up to 1.2.0 expanded

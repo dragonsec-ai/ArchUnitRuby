@@ -932,13 +932,26 @@ protocols and semantic component selectors are not shipped; the
 records the decision and probes. Graph queries are available, but semantic CLI tracing is not claimed.
 
 PlantUML support is a small component-diagram subset. `.archignore` does not support negation or
-nested ignore files. Dense graphs can have exponentially many cycles despite iterative traversal.
+nested ignore files.
 
-For file cycle rules, `bundle exec archunit check --cycle-reporting witness` or
-`ArchUnit::CheckOptions.new(cycle_reporting: :witness)` shows one concrete cycle per cyclic group.
-The whole selected graph is checked; a shorter report cannot turn a cycle into a pass. Self-edges,
-external imports and dependencies outside the file selection are treated as in the default mode.
-Use the default exhaustive mode for path-based baselines and when you need every cycle path.
+File cycle rules report the shortest cycle through each file that is on a cycle, each cycle once
+(`cycle_reporting: :shortest`; up to 1.2.0 the default was `:exhaustive`). Every file on a cycle
+appears in at least one reported cycle, and the work stays proportional to files times
+dependencies. Dense graphs can have exponentially many elementary cycles: on Mastodon's and
+Discourse's `app/**/*.rb` with constant analysis, listing all of them did not finish within 90 and
+120 seconds (about 1 and 4 GB), while the shortest cycles take a fraction of a second. Pass
+`cycle_reporting: :exhaustive` (`--cycle-reporting exhaustive`) for every elementary cycle, or
+`:witness` for one cycle per cyclic group. The whole selected graph is checked in every mode; a
+shorter report cannot turn a cycle into a pass. Self-edges, external imports and dependencies
+outside the file selection are treated alike in all modes.
+
+The CLI keeps exhaustive reporting for `baseline` and `check --baseline` unless you pass
+`--cycle-reporting`, because baselines from 1.2.0 and earlier list every cycle path and the paths
+shortest mode does not report would count as stale. Each shortest cycle is also an elementary
+cycle, so an exhaustive baseline still accepts it. To move a baseline to shortest mode, regenerate
+it with `archunit baseline --output FILE --cycle-reporting shortest --force` and check with the
+same flag.
+
 No-target-execution is not an OS sandbox against a hostile, concurrently changing filesystem.
 
 For reproducible Linux/Windows timing, startup, memory and changed-source evidence, see the
