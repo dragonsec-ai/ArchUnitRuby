@@ -2,6 +2,7 @@
 
 require_relative 'cycles/johnson_cycles'
 require_relative 'cycles/cycle_witnesses'
+require_relative 'cycles/shortest_cycles'
 require_relative 'edge_projections'
 require_relative 'project_edges'
 require_relative 'projected_edge'
@@ -23,6 +24,12 @@ module ArchUnit
       # Reports one evidence-backed path per cyclic component, not all its paths.
       def project_cycle_witnesses(edges)
         project_cycle_paths(edges, Cycles::CycleWitnesses, sort_labels: true)
+      end
+
+      # Reports the shortest cycle through each label that is on a cycle, each cycle once and
+      # starting at its lowest label.
+      def project_shortest_cycles(edges)
+        project_cycle_paths(edges, Cycles::ShortestCycles, sort_labels: true)
       end
 
       def project_cycle_paths(edges, algorithm, sort_labels: false)

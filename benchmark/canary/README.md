@@ -7,12 +7,17 @@ their source, or run their tests. It is not an upstream architecture-quality jud
 | Corpus | Pinned revision | Ruby files | Internal edges: imports / expanded |
 | --- | --- | ---: | ---: |
 | [Rack](https://github.com/rack/rack) 3.2.6 | `e1f22fdbe99afd2126b6fbf05bb12399359574b7` | 49 | 133 / 140 |
-| [Rake](https://github.com/ruby/rake) snapshot | `15df62f11e7f3980bb404bf1471e326cb7ad40ec` | 44 | 57 / 78 |
-| [RSpec Core](https://github.com/rspec/rspec-core) snapshot | `aec5f49485d97908183dbe790a7fefb8baaa8091` | 74 | 18 / 157 |
-| [RestClient](https://github.com/rest-client/rest-client) snapshot | `2c72a2e77e2e87d25ff38feba0cf048d51bd5eca` | 16 | 15 / 34 |
+| [Rake](https://github.com/ruby/rake) snapshot | `15df62f11e7f3980bb404bf1471e326cb7ad40ec` | 44 | 57 / 88 |
+| [RSpec Core](https://github.com/rspec/rspec-core) snapshot | `aec5f49485d97908183dbe790a7fefb8baaa8091` | 74 | 18 / 186 |
+| [RestClient](https://github.com/rest-client/rest-client) snapshot | `2c72a2e77e2e87d25ff38feba0cf048d51bd5eca` | 16 | 15 / 35 |
 
 The original three baselines were recorded on 2026-10-22; RestClient was added on 2026-11-21 after
-reviewing all twelve file-relative imports and their source evidence. These are not moving branch
+reviewing all twelve file-relative imports and their source evidence. The expanded baselines were
+re-recorded on 2026-12-26 after reviewing every changed edge. Resolving names through ancestors and
+picking one owner per constant added 41 edges and constant evidence on 11 existing import edges, each
+backed by a real constant reference (for example `include Rake::DSL` and `Formatters.register`). It
+dropped one edge: Rake's `String` references no longer point at the file that reopens the core
+`String` class. Import-only baselines did not change. These are not moving branch
 names. `projects.json`
 records the full commits, a known import witness, and per-mode file/edge counts and graph hashes.
 The workflow matrix must match that manifest; an offline contract test enforces it.

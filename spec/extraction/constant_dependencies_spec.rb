@@ -58,7 +58,8 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     source('lib/compact.rb', 'module Outer::Compact; TOKEN; ::TOKEN; Outer::TOKEN; end')
 
     expect(targets('lib/nested.rb')).to eq(['lib/outer.rb'])
-    expect(targets('lib/compact.rb')).to eq(%w[lib/root.rb lib/outer.rb])
+    # module Outer::Compact also reads Outer, which lib/outer.rb owns by name.
+    expect(targets('lib/compact.rb')).to eq(%w[lib/outer.rb lib/root.rb])
   end
 
   it 'does not fall back to another namespace when a nearer head shadows it' do
@@ -91,6 +92,89 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     expect(targets).to eq(%w[lib/base.rb lib/mix.rb])
     mix = dependencies.find { |edge| edge.target == 'lib/mix.rb' }
     expect(mix.evidence.map(&:line_number)).to eq([2, 3, 4])
+  end
+
+  it 'resolves unqualified names in subclasses, mixin users and singleton bodies' do
+    source('lib/base.rb', 'class Base; end')
+    source('lib/mix.rb', 'module Mix; end')
+    source('app/services/payment_service.rb', 'class PaymentService; end')
+    source('app/models/order.rb', 'class Order < Base; def pay = PaymentService.new; end')
+    source('app/models/refund.rb', 'class Refund; include Mix; def pay = PaymentService.new; end')
+    source('app/models/coupon.rb', <<~RUBY)
+      class Coupon
+        class << self
+          def redeem = PaymentService.new
+        end
+      end
+    RUBY
+    source('app/models/concerns/auditable.rb', <<~RUBY)
+      module Auditable
+        extend ActiveSupport::Concern
+        included do
+          after_commit { PaymentService.refund(self) }
+        end
+      end
+    RUBY
+
+    %w[order refund coupon concerns/auditable].each do |model|
+      expect(targets("app/models/#{model}.rb")).to include('app/services/payment_service.rb')
+    end
+  end
+
+  it 'searches project ancestors before the top level, as Ruby does' do
+    source('lib/base.rb', 'class Base; TOKEN = 1; end')
+    source('lib/helpers.rb', 'module Helpers; HELPER = 1; end')
+    source('lib/limits.rb', 'module Limits; LIMIT = 1; end')
+    source('lib/root.rb', 'TOKEN = 2; HELPER = 2; LIMIT = 2')
+    source('app/api/request.rb', <<~RUBY)
+      class Request < Base
+        include Helpers
+        extend Limits
+        def token = TOKEN
+        def helper = HELPER
+        class << self
+          def limit = LIMIT
+          def token = TOKEN
+        end
+      end
+    RUBY
+
+    # A singleton body searches the extended modules, not the superclass's constants.
+    names = dependencies.to_h { |edge| [edge.target, edge.evidence.map(&:name)] }
+    expect(names).to eq('lib/base.rb' => %w[Base TOKEN], 'lib/helpers.rb' => %w[Helpers HELPER],
+                        'lib/limits.rb' => %w[Limits LIMIT], 'lib/root.rb' => %w[TOKEN])
+  end
+
+  it 'follows superclasses and mixins declared in other files and namespaces' do
+    source('lib/core/base.rb', 'module Core; class Base; include Core::Errors; end; end')
+    source('lib/core/errors.rb', 'module Core; module Errors; Invalid = Class.new; end; end')
+    source('lib/invalid.rb', 'class Invalid; end')
+    source('app/api/request.rb', 'module Core; class Request < Base; def fail = Invalid; end; end')
+
+    expect(targets).to contain_exactly('lib/core/base.rb', 'lib/core/errors.rb')
+  end
+
+  it 'stops at a namespace whose constants a dynamic const_set may shadow' do
+    source('lib/store.rb', 'class Store; end')
+    source('app/api/request.rb', <<~'RUBY')
+      module Api
+        const_set("Store#{rand(2)}", Class.new)
+        Store.new
+        ::Store.new
+      end
+    RUBY
+    source('app/api/literal.rb', <<~RUBY)
+      module Web
+        autoload :Cache, 'web/cache'
+        const_set(:Queue, Class.new)
+        Store.new
+      end
+    RUBY
+
+    internal = dependencies.reject(&:external)
+    expect(internal.map { |edge| [edge.source, edge.evidence.map(&:name)] }).to contain_exactly(
+      ['app/api/request.rb', %w[::Store]], ['app/api/literal.rb', %w[Store]]
+    )
   end
 
   it 'stabilizes dependent relative compact declarations before resolving references' do
@@ -140,12 +224,13 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     expect(dependencies.first.evidence.map(&:name)).to eq(%w[::Item ::VALUE])
   end
 
-  it 'does not guess inherited constants or substitute a colliding root constant' do
+  it 'resolves an inherited constant before a colliding root constant' do
     source('lib/base.rb', 'class Base; TOKEN = 1; end')
     source('lib/root.rb', 'TOKEN = 2')
     source('app/api/request.rb', 'class Request < Base; TOKEN; end')
 
     expect(targets).to eq(['lib/base.rb'])
+    expect(dependencies.first.evidence.map(&:name)).to eq(%w[Base TOKEN])
   end
 
   it 'ignores declaration names, comments, string text, and same-file uses' do

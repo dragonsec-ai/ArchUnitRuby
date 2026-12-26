@@ -133,11 +133,13 @@ rules = [
 Positive dependency rules are allowlists: every selected dependency must match at least one target.
 Negated dependency rules are blocklists: matching dependencies become violations.
 
-Cycle projection uses iterative traversals. By default, it enumerates all elementary cycles; dense
-graphs can have exponentially many results. To report one reproducible closed path per cyclic group,
-pass `CheckOptions.new(cycle_reporting: :witness)` to the check. Both modes decide whether the
-entire selected file graph is acyclic; the witness list is not a count of all paths.
-`CycleViolation#witness?` distinguishes a witness from an exhaustive result (1.2+).
+Cycle projection uses iterative traversals. By default it reports the shortest cycle through each
+file on a cycle, each cycle once and starting at its lowest file (`cycle_reporting: :shortest`).
+`CheckOptions.new(cycle_reporting: :exhaustive)` enumerates all elementary cycles, which dense
+graphs can have exponentially many of; `:witness` reports one reproducible closed path per cyclic
+group. Every mode decides whether the entire selected file graph is acyclic; the reported list is
+not a count of all paths. `CycleViolation#witness?` distinguishes a witness from other results
+(1.2+). Up to 1.2.0 the default was `:exhaustive`.
 
 <a id="named-method-calls"></a>
 
@@ -393,10 +395,11 @@ and unknown operands remain unresolved. No Rails boot or automatic autoload-root
 The option is immutable, validated and part of graph-cache identity; it composes with either
 dependency-analysis mode. Cross-file method replacement and dynamic Rails/glob values are not modeled.
 
-### Explicit Rails associations (1.2+)
+### Rails associations (1.2+)
 
 `CheckOptions.new(rails_associations: true)` independently enables dependencies from supported
-Rails model calls such as `belongs_to :store, class_name: '::Storage::Store'`. It can be combined
+Rails model calls such as `belongs_to :store, class_name: '::Storage::Store'`, or `has_many
+:payments`, whose class `Payment` is derived as Rails does. It can be combined
 with either analysis mode and with `rails_imports`; neither previously shipped option enables it.
 A unique known class declaration contributes a `:rails_association` edge with call-site and
 definition lines. It shares an edge with any import or constant reference to the same file.
@@ -415,15 +418,20 @@ values = ArchUnit.metrics.distance.instability.measure(options)
 ~~~
 
 Expanded analysis resolves supported lexical, compact, and root-qualified references to their
-definition files. Explicit superclass and mixin references also contribute edges. Missing or
-ambiguous definitions, inherited-member lookup, and dynamic metaprogramming stay unresolved under
-the bounded contract in the main guide. Namespaces that fail to stabilize within eight index passes
-fall back to import-only results. Unknown third-party constants do not create architecture violations.
+definition files. Explicit superclass and mixin references also contribute edges. Unqualified names
+are looked up as Ruby does: lexical scopes, then project-declared superclasses and mixins, then the
+top level. A constant declared in several files belongs to the file named for it (Zeitwerk
+naming), else to the only file whose body does more than nest declarations; test files never take
+ownership, and project files that reopen Ruby or locked-gem constants do not own them. Missing or
+ambiguous definitions, constants supplied only by ancestors outside the project, and dynamic
+metaprogramming stay unresolved under the bounded contract in the main guide. Namespaces that fail
+to stabilize within eight index passes fall back to import-only results. Unknown third-party
+constants do not create architecture violations.
 
 Declarations include ordinary `=` and conditional `||=`, with lexical/qualified/root-qualified
-ownership and definition evidence. This does not predict runtime execution or load order. Multiple
-definition files remain ambiguous; update-only compound and multiple-assignment forms are not
-inferred as new declaration owners.
+ownership and definition evidence. This does not predict runtime execution or load order. When no
+owner rule settles a constant declared in several files it stays ambiguous; update-only compound and
+multiple-assignment forms are not inferred as new declaration owners.
 
 Expanded edges include `:constant_reference` in `import_kinds` and retain `DependencyEvidence` with
 names and source lines in `edge.evidence` and JSON reports. An import and a constant use supporting
@@ -513,8 +521,9 @@ format option applies to init/check/explain and errors; help/version remain plai
 `project_root`, `config_path`, `dependency_analysis`, `rails_imports`, `load_paths`, `source_exclusions`,
 `status`, `rules`, `analysis`, and `summary`. The new settings/diagnostics are additive schema-1 fields.
 With `check --cycle-reporting witness`, the report adds `cycle_reporting: "witness"` at the top
-level and on each witness violation. The default (`exhaustive`) omits these fields. The summary
-counts reported violations, not all possible cycles. Witness mode cannot generate or use a baseline.
+level and on each witness violation. The default (`shortest`, or `exhaustive` for `baseline` and
+`check --baseline`) omits these fields. The summary counts reported violations, not all possible
+cycles. Witness mode cannot generate or use a baseline.
 Rule entries carry `name`, nullable `rationale`, `status`, `analysis`, and `violations`;
 each violation carries its `type`,
 shared formatter `message`, and `details`. Summary counts describe completed/listed rules and their
@@ -557,7 +566,8 @@ affect violations, baselines or exit codes. No advisory field is emitted when th
 `imports` counts accepted static import expressions, including external imports.
 Unresolved imports count unsupported/dynamic import expressions; literal external gem imports are
 not counted as unresolved expressions. Unresolved/ambiguous constant observations can include
-external symbols, unsupported Ruby lookup, or definitions reopened across files. They are neither
+external symbols, unsupported Ruby lookup, or definitions reopened across files with no single
+owner. They are neither
 proven missed internal dependencies nor a semantic-completeness percentage. They do not change
 exit status; included parse failures remain errors. A passing policy only describes the statically
 resolved graph, not proof of complete runtime architecture. Warm timing profiles still measure

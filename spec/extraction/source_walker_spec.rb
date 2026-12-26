@@ -177,9 +177,10 @@ end
 RSpec.describe 'Compiled source exclusion matching' do
   it 'matches legacy literal, anchored, recursive, Unicode and malformed globs' do
     patterns = %w[vendor Vendor /vendor **/generated/** *.rb .hidden lib/[ab]?.rb lib/ümlaut.rb
-                  a{b,c} bad[ x] /lib/**/*]
+                  a{b,c} bad[ x] /lib/**/* **/vendor/bundle /lib/ab.rb **/b[ x]]
     paths = %w[vendor Vendor VENDOR nested/vendor keep.rb .hidden lib/ab.rb lib/ümlaut.rb
-               lib/Upper.rb a{b,c} bad[ x]]
+               lib/Upper.rb a{b,c} bad[ x] vendor/bundle a/vendor/bundle avendor/bundle
+               .x/vendor/bundle vendor/bundle/x]
     patterns.each do |pattern|
       matcher = ArchUnit::Extraction.const_get(:SourcePatternMatcher).new([pattern])
       paths.each do |path|
@@ -196,7 +197,10 @@ RSpec.describe 'Compiled source exclusion matching' do
     type = ArchUnit::Extraction.const_get(:SourcePatternMatcher)
     matcher = type.new(ArchUnit::Extraction::DEFAULT_EXCLUDED_DIRECTORIES)
     expect(File).not_to receive(:fnmatch?)
-    expect(matcher.excluded?('nested/vendor', 'vendor')).to be(true)
+    expect(matcher.excluded?('vendor', 'vendor')).to be(true)
+    expect(matcher.excluded?('nested/vendor', 'vendor')).to be(false)
+    expect(matcher.excluded?('nested/vendor/bundle', 'bundle')).to be(true)
+    expect(matcher.excluded?('nested/.git', '.git')).to be(true)
     expect(matcher.excluded?('lib/source.rb', 'source.rb')).to be(false)
   end
 end

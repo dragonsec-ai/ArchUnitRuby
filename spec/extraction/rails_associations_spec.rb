@@ -4,7 +4,7 @@ require 'json'
 require 'pathname'
 require 'tmpdir'
 
-RSpec.describe 'Explicit Rails associations' do
+RSpec.describe 'Rails associations' do
   around do |example|
     Dir.mktmpdir('archunit-associations') do |directory|
       @root = Pathname.new(directory)
@@ -148,6 +148,84 @@ RSpec.describe 'Explicit Rails associations' do
     expect(association_edges(edges)).to be_empty
     expect(counts).to include(rails_association_sites: 14, unresolved_rails_associations: 13,
                               ambiguous_rails_associations: 1)
+  end
+
+  it 'derives the class from the association name when class_name is absent, as Rails does' do
+    write('app/models/customer.rb', <<~RUBY)
+      class Customer < ApplicationRecord
+        has_many :payments, dependent: :destroy
+        has_many :people, -> { order(:name) }
+        has_many :statuses
+        belongs_to :billing_account
+        has_one :tax_profile
+        has_and_belongs_to_many :tags
+      end
+    RUBY
+    { 'payment' => 'Payment', 'person' => 'Person', 'status' => 'Status',
+      'billing_account' => 'BillingAccount', 'tax_profile' => 'TaxProfile', 'tag' => 'Tag' }
+      .each { |file, name| write("packs/billing/app/models/#{file}.rb", "class #{name}; end") }
+
+    edges = associations.to_h { |edge| [File.basename(edge.target), edge] }
+    expect(edges.keys).to contain_exactly('payment.rb', 'person.rb', 'status.rb',
+                                          'billing_account.rb', 'tax_profile.rb', 'tag.rb')
+    expect(edges['payment.rb'].evidence.first.to_h).to include(
+      kind: :rails_association, name: 'Payment', line_number: 2, end_line: 2
+    )
+  end
+
+  it 'follows superclass chains to Active Record and skips other classes' do
+    write('app/models/user.rb', 'class User < ApplicationRecord; end')
+    write('app/models/admin.rb', 'class Admin < User; has_many :reports; end')
+    write('app/models/report.rb', 'class Report < ApplicationRecord; end')
+    write('lib/presenter.rb', 'class Presenter < BasePresenter; has_many :reports; end')
+
+    edges, counters = counted_graph
+    expect(association_edges(edges).map { |edge| [edge.source, edge.target] })
+      .to eq([%w[app/models/admin.rb app/models/report.rb]])
+    expect(counters).to include(rails_association_sites: 1, unresolved_rails_associations: 0)
+  end
+
+  it 'merges literal with_options into the associations inside' do
+    write('app/models/report.rb', <<~RUBY)
+      class Report < ApplicationRecord
+        with_options class_name: 'Account', optional: true do
+          belongs_to :reviewer
+          belongs_to :target, class_name: 'Target'
+        end
+        with_options dependent: :destroy do
+          has_many :notes
+        end
+        with_options through: :memberships do
+          has_many :groups
+        end
+        with_options class_name: 'Account' do |scope|
+          scope.belongs_to :assignee
+          belongs_to :plain
+        end
+      end
+    RUBY
+    %w[account target note group plain].each do |name|
+      write("app/models/#{name}.rb", "class #{name.capitalize}; end")
+    end
+
+    edges, counters = counted_graph
+    expect(association_edges(edges).map(&:target)).to contain_exactly(
+      'app/models/account.rb', 'app/models/target.rb', 'app/models/note.rb'
+    )
+    expect(counters).to include(rails_association_sites: 4, unresolved_rails_associations: 1)
+  end
+
+  it 'matches an inferred name to a declared acronym spelling only when unique' do
+    model("has_many :oauth_tokens\nhas_many :rss_feeds\nbelongs_to :json_ld, class_name: 'Jsonld'")
+    write('app/models/oauth_token.rb', 'class OAuthToken; end')
+    write('app/models/rss_feed.rb', 'class RSSFeed; end')
+    write('lib/rss_feed.rb', 'class RSSfeed; end')
+    write('lib/json_ld.rb', 'class JsonLd; end')
+
+    edges, counters = counted_graph
+    expect(association_edges(edges).map(&:target)).to eq(['app/models/oauth_token.rb'])
+    expect(counters).to include(rails_association_sites: 3, unresolved_rails_associations: 2,
+                                ambiguous_rails_associations: 0)
   end
 
   it 'ignores ordinary strings, comments, unrelated classes/receivers and indirect calls' do

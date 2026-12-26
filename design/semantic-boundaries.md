@@ -47,7 +47,7 @@ RubyDEX Windows x64 UCRT
 | Explicit `Db::Store.delete_all` vs `Db::Store.read` | A no-DB-file rule rejects both; it cannot express a method-name policy | Unqualified `cannot_call :delete_all` rejects the former only |
 | Same explicit call with receiver-qualified restriction | File edge remains visible, no method target API | `receiver: 'Db::Store'` emitted no diagnostic in this fixture |
 | Method parameter receiver `store.delete_all` | Name is visible syntactically, runtime receiver is unknown | Receiver-qualified policy emitted no diagnostic |
-| Unqualified inherited constant vs explicit-root control | Inherited form stays unresolved; explicit root produces the direct DB edge | Direct dependency policy catches the root control, not the unqualified form |
+| Unqualified inherited constant vs explicit-root control | Inherited form resolves through the project superclass to `Base::Store`, an edge to `base.rb` but no direct DB edge (the recorded 1.1 run left it unresolved); explicit root produces the direct DB edge | Direct dependency policy catches the root control, not the unqualified form |
 | Alias-member lookup | No direct DB edge is inferred; uncertainty remains | No direct DB diagnostic in this fixture |
 | Correct/wrong explicit method signature | Metric methods expose name/field facts, not arity/keyword protocols | Protocol accepts the correct signature and flags the wrong one |
 | `define_method` matching the runtime protocol | Probe sees syntax but does not execute/infer a runtime API | Protocol still flags this fixture; do not infer complete metaprogramming support |

@@ -43,14 +43,33 @@ RSpec.describe ArchUnit::Extraction, '.enumerate_source_files' do
     )
   end
 
-  it 'excludes build output, dependencies, VCS metadata, and caches by directory name' do
-    described_class::DEFAULT_EXCLUDED_DIRECTORIES.each do |directory|
+  it 'excludes build output, dependencies, VCS metadata, and caches at the project root' do
+    %w[.bundle .cache .git .hg .ruby-lsp .svn .yardoc node_modules build coverage dist log pkg
+       tmp vendor].each do |directory|
       create_file("#{directory}/ignored.rb")
-      create_file("nested/#{directory}/also_ignored.rb")
     end
     create_file('lib/included.rb')
 
     expect(described_class.enumerate_source_files(@project_root)).to eq(['lib/included.rb'])
+  end
+
+  it 'excludes dot folders, node_modules and vendor/bundle at any depth' do
+    tool_folders = %w[.bundle .cache .git .hg .ruby-lsp .svn .yardoc node_modules vendor/bundle]
+    tool_folders.each { |directory| create_file("engines/shop/#{directory}/ignored.rb") }
+    create_file('engines/shop/lib/shop.rb')
+
+    expect(described_class.enumerate_source_files(@project_root))
+      .to eq(['engines/shop/lib/shop.rb'])
+  end
+
+  it 'analyses domain folders named like tool folders below the project root' do
+    nested = %w[app/models/vendor/contract.rb app/models/build/artifact.rb
+                app/services/log/writer.rb lib/myapp/coverage/policy.rb lib/myapp/dist/packager.rb
+                lib/gitlab/ci/build/step.rb app/models/tmp/upload.rb lib/myapp/pkg/archive.rb]
+    nested.each { |path| create_file(path) }
+    create_file('vendor/gems/ignored.rb')
+
+    expect(described_class.enumerate_source_files(@project_root)).to match_array(nested)
   end
 
   it 'does not exclude source directories whose names only contain an excluded name' do
@@ -204,10 +223,11 @@ RSpec.describe ArchUnit::Extraction, '.enumerate_source_files' do
     expect(described_class::DEFAULT_EXCLUDED_DIRECTORIES).to include(
       '.git',
       '.bundle',
-      'coverage',
-      'pkg',
-      'tmp',
-      'vendor'
+      '**/vendor/bundle',
+      '/coverage',
+      '/pkg',
+      '/tmp',
+      '/vendor'
     )
     expect(described_class::DEFAULT_EXCLUDED_DIRECTORIES).to be_frozen
   end

@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- Report the shortest cycle through each file on a cycle by default (`cycle_reporting: :shortest`,
+  `--cycle-reporting shortest`), each cycle once. Up to 1.2.0 the default listed every elementary
+  cycle, which grows exponentially: with constant analysis, `in_path('app/**/*.rb')` on Mastodon
+  or Discourse did not finish within 90 and 120 seconds at 1 and 4 GB, against under 0.2 seconds
+  now. Fewer cycle violations are reported for the same graph; a rule passes or fails exactly as
+  before. Pass `cycle_reporting: :exhaustive` for the old list. The CLI keeps exhaustive reporting
+  for `baseline` and `check --baseline` unless `--cycle-reporting` is given, so existing baselines
+  keep matching.
+- Resolve unqualified constants in subclasses, in classes and modules that `include`, `prepend` or
+  `extend` a module, and in `class << self` bodies, in Ruby's lookup order: lexical scopes, then
+  the superclasses and mixins the project declares, then the top level. Up to 1.2.0 expanded
+  analysis dropped these references, so most Rails models, concerns and jobs reported no constant
+  dependencies at all. A `const_set` whose name cannot be read still stops the top-level fallback in
+  its namespace. Newly resolved references can reveal previously missed violations.
+- Choose one owner for a constant declared in several files, as Zeitwerk does: the file whose path
+  names it, else the only file whose body does more than nest declarations; test files never take
+  ownership. Up to 1.2.0 every such constant was ambiguous and its references were dropped, which
+  hid dependencies on reopened models such as `User` and on namespaces such as Discourse's `Jobs`.
+  Project files that reopen Ruby or locked-gem constants (`String` in `lib/core_ext`,
+  `ActiveRecord::Base` in an initializer) no longer own them, which removes false edges.
+- With `rails_associations: true`, derive the class of an association without `class_name:` from
+  its name as Rails does (`has_many :payments` means `Payment`), using ActiveSupport's default
+  inflections; follow project superclass chains to Active Record, so STI subclasses count; and
+  merge literal `with_options` into the calls inside. Up to 1.2.0 these associations were counted
+  as unresolved and created no edge.
+- Skip the built-in tool folders `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`
+  only at the project root. Up to 1.2.0 they were skipped at any depth, so domain folders such as
+  `app/models/vendor` or `lib/gitlab/ci/build` were silently left out of every rule. Dot folders,
+  `node_modules` and `vendor/bundle` are still skipped at any depth. Newly analysed files can
+  reveal previously missed violations; `source_exclusions: ['vendor/']` restores the old scope for
+  one name.
 - Preserve Ruby identifier encodings in named-call rules and baseline identities. Binary-encoded
   calls no longer crash unrelated rules. Review and regenerate older non-ASCII named-call baseline
   entries; existing ASCII fingerprints remain valid.

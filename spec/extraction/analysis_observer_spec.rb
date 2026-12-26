@@ -57,18 +57,21 @@ RSpec.describe ArchUnit::Extraction::AnalysisObserver do
     )
   end
 
-  it 'exposes conservative inherited lookup without hiding the resolvable root-qualified control' do
-    source('app.rb', 'class Child < Parent; Service; ::Service; end')
-    source('lib/one.rb', 'class Parent; end')
+  it 'resolves names in a subclass through its project ancestors, then at the top level' do
+    source('app.rb', 'class Child < Parent; Service; ::Service; Token; end')
+    source('lib/one.rb', 'class Parent; Token = 1; end')
     source('lib/two.rb', 'class Service; end')
+    source('lib/three.rb', 'Token = 2')
     graph = nil
     report = capture { graph = ArchUnit::Extraction.extract_graph(@root, options: expanded) }
     expect(report.to_h[:scopes].first[:counters]).to include(
-      unresolved_constant_references: 1, ambiguous_constant_references: 0
+      unresolved_constant_references: 0, ambiguous_constant_references: 0
     )
-    evidence = graph.flat_map(&:evidence).map(&:name)
-    expect(evidence).to include('Parent', '::Service')
-    expect(evidence).not_to include('Service')
+    edges = graph.select { |edge| edge.source == 'app.rb' && edge.target != 'app.rb' }
+    # Token is Parent::Token, which Ruby finds before the colliding top-level Token.
+    expect(edges.to_h { |edge| [edge.target, edge.evidence.map(&:name)] }).to eq(
+      'lib/one.rb' => %w[Parent Token], 'lib/two.rb' => %w[Service ::Service]
+    )
   end
 
   it 'reports a measured empty graph as zero sources rather than unavailable analysis' do

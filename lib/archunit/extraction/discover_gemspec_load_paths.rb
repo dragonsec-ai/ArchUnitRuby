@@ -3,6 +3,7 @@
 require 'find'
 require 'pathname'
 require_relative 'enumerate_source_files'
+require_relative 'source_pattern_matcher'
 
 module ArchUnit
   module Extraction
@@ -59,7 +60,7 @@ module ArchUnit
       def directory_entry?(entry, root)
         return false unless File.directory?(entry)
 
-        Find.prune if entry != root.to_s && excluded_directory?(entry)
+        Find.prune if entry != root.to_s && excluded_directory?(entry, root)
         true
       end
       private_class_method :directory_entry?
@@ -75,10 +76,17 @@ module ArchUnit
       end
       private_class_method :gemspec_lib_path
 
-      def excluded_directory?(path)
-        Extraction::DEFAULT_EXCLUDED_DIRECTORIES.include?(File.basename(path))
+      # The same default exclusions as source discovery, matched against the project-relative path.
+      def excluded_directory?(path, root)
+        identifier = normalized(Pathname.new(path).relative_path_from(root))
+        default_exclusions.excluded?(identifier, File.basename(path))
       end
       private_class_method :excluded_directory?
+
+      def default_exclusions
+        @default_exclusions ||= SourcePatternMatcher.new(Extraction::DEFAULT_EXCLUDED_DIRECTORIES)
+      end
+      private_class_method :default_exclusions
 
       def within_project?(path, root)
         path.relative_path_from(root).each_filename.first != '..'

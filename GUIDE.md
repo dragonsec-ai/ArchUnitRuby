@@ -47,6 +47,20 @@ On POSIX a literal backslash is legal in a name, but cannot be represented as an
 identifier. Rename that project root, or rename or exclude the affected source. Discovery reports
 an error rather than silently analyzing a different file.
 
+### Built-in exclusions
+
+Without `exclude_patterns:`, discovery skips folders that hold tools, dependencies or build output
+rather than project source:
+
+- at any depth: `.bundle`, `.cache`, `.git`, `.hg`, `.ruby-lsp`, `.svn`, `.yardoc`,
+  `node_modules` and Bundler's `vendor/bundle`;
+- at the project root only: `build`, `coverage`, `dist`, `log`, `pkg`, `tmp` and `vendor`.
+
+Folders with those names deeper in the tree, such as `app/models/vendor` or `lib/gitlab/ci/build`,
+are analysed like any other source folder. Up to 1.2 these names were skipped at any depth; add
+`source_exclusions: ['vendor/']` (or a `vendor/` line in `.archignore`) to keep skipping a name
+everywhere.
+
 ### Project-wide exclusions
 
 Add a `.archignore` at the detected project root to keep generated or intentionally out-of-scope
@@ -503,13 +517,15 @@ This compatibility option models existing legacy/engine code, not complete Rails
 
 <a id="rails-associations"></a>
 
-### Explicit Rails association class names (1.2+, opt-in)
+### Rails association class names (1.2+, opt-in)
 
-An association may name a model in a string, with no import or ordinary constant reference:
+An association names a model in a string or by Rails' naming convention, with no import or
+ordinary constant reference:
 
 ~~~ruby
 class Order < ApplicationRecord
   belongs_to :store, class_name: '::Storage::Store'
+  has_many :payments # Payment
 end
 ~~~
 
@@ -518,22 +534,29 @@ Use `ArchUnit::CheckOptions.new(rails_associations: true)` or
 `rails_imports` and `dependency_analysis`. It uses the same included-source declaration index
 as expanded mode, so it adds cold analysis work even if ordinary constant reads remain off.
 
-The supported sites are bare or `self.` calls directly in a named class body whose written
-superclass is `ApplicationRecord` or `ActiveRecord::Base` (optionally root-qualified).
+The supported sites are bare or `self.` calls in a named class body, directly or inside a
+`with_options` block without block parameters, when the class's project-declared superclass chain
+reaches `ApplicationRecord` or `ActiveRecord::Base` (optionally root-qualified), so an STI subclass
+such as `class Admin < User` counts when `User < ApplicationRecord`.
 Supported macros are `belongs_to`, `has_one`, `has_many` and `has_and_belongs_to_many`.
-Use a symbol association name and a literal quoted string or symbol as `class_name:`, with
-an optional literal lambda scope. Names use ASCII constant path segments. A string hash key such
-as `"class_name" => ...` is not a Rails symbol option. Dynamic values, keyword splats, duplicate
-keys, polymorphic targets,
-`as:`, `through:`, and names that would need inflection are unresolved. Indirect calls, custom
-macros, concerns, alternate receivers, and custom base-class chains are outside the scanned sites.
+Use a symbol association name, an optional literal lambda scope and literal keyword options. A
+literal quoted string or symbol `class_name:` names the class. Without one, the class is derived
+from the association name as Rails does, with ActiveSupport's default English inflections:
+`has_many :people` means `Person` and `belongs_to :billing_account` means `BillingAccount`. The
+app's own inflection rules are not read; an inferred name also matches the one declared class that
+differs from it only in case or underscores, which covers acronyms such as `OAuthToken`. Literal
+`with_options` keywords merge into the calls inside, as in Rails. Names use ASCII constant path
+segments. A string hash key such as `"class_name" => ...` is not a Rails symbol option. Dynamic
+values, keyword splats, duplicate keys, polymorphic targets, `as:` and `through:` are unresolved.
+Indirect calls, custom macros, concerns (`included do`) and alternate receivers are outside the
+scanned sites.
 
 With a leading `::`, lookup starts at root. Otherwise, names are tried under the model's full
 name, then enclosing namespaces, then root (with Rails' root-first exception when the supplied
 name equals the model's basename). This is a bounded approximation of [Active Record lookup](https://github.com/rails/rails/blob/v8.1.0/activerecord/lib/active_record/inheritance.rb#L242-L269):
 the first known candidate must have a class declaration in one included file. Ambiguous and
-non-class candidates are not guessed past. No Rails boot, class ancestry checks, autoload mapping,
-runtime aliases, overridden macro behavior, or custom inflection are evaluated.
+non-class candidates are not guessed past. No Rails boot, autoload mapping, runtime aliases,
+overridden macro behavior, or custom inflection rules are evaluated.
 
 The CLI reports `rails_association_sites`, `unresolved_rails_associations`, and
 `ambiguous_rails_associations` in enabled analysis scopes. They count only the supported call
@@ -577,22 +600,52 @@ requested child is missing.
 
 Ordinary `=` and conditional `||=` constant declarations are indexed, including qualified and
 root-qualified forms. A conditional declaration records a possible definition file, not proof that
-the assignment executes or its resulting value. Multiple candidate files stay ambiguous. Other
+the assignment executes or its resulting value. Several candidate files are settled by the owner
+rules below or stay ambiguous. Other
 compound writes (`&&=`, operators) and multiple-assignment declarations are not inferred as new
 definition owners; unsupported targets remain unresolved rather than inventing ownership.
 
 Qualified class/module declarations and `=`/`||=` writes also read their namespace receiver:
 `class Db::Service` and `Db::VALUE = 42` depend on the unique file defining `Db`, not on a prior
 definition of `Service` or `VALUE`. Root qualification and enclosing lexical lookup are preserved;
-unknown or reopened namespace owners remain unresolved or ambiguous.
+unknown namespace owners, and reopened ones the owner rules below cannot settle, remain unresolved
+or ambiguous.
 
-References with multiple definition files (reopened classes/modules), missing definitions, and
-dynamic definitions are omitted, never assigned to an arbitrary file. `Alias = Original` defines
+Unqualified names follow Ruby's lookup order: the lexical scopes, then the superclasses and the
+`include`d, `prepend`ed or `extend`ed modules that the project declares, then the top level. So
+`class Order < ApplicationRecord` can depend on `PaymentService`, and `class Request < Base`
+resolves `TOKEN` to `Base::TOKEN` before a top-level `TOKEN`. A `class << self` body is a scope of
+its own: like Ruby, it searches the `extend`ed modules but not the superclass's constants. Blocks
+such as a concern's `included do` keep the scope they are written in. Ancestors defined outside the
+project (Rails base classes, gems) are not read, so a constant only they supply falls through to the
+top level, as in packwerk. `const_set` and `autoload` with a literal name declare that constant; a
+`const_set` whose name cannot be read stops the top-level fallback in that namespace, because it
+could shadow any name there.
+
+When a constant is declared in several files, its owner is chosen the way Zeitwerk loads it. The
+file whose path names the constant below an autoload root wins: `app/models/user.rb` owns `User`
+although `app/models/user/preferences.rb` reopens it. Roots are recognized by shape at any depth (a
+`lib` directory, `app/<kind>` and `app/<kind>/concerns`, so packs and engines count), and names
+compare without case or underscores, so `activitypub/` matches `ActivityPub`. A constant declared
+inside a named file's namespace, such as `Discourse::InvalidAccess` in `lib/discourse.rb`, belongs
+to that file. Otherwise the only file whose declaration does more than nest classes, modules or
+constants owns it: `module Jobs` with methods in `app/jobs/base.rb` owns `Jobs` against every
+`module Jobs; class Notify ...; end; end`. Files in `spec`/`test` folders and `*_spec.rb` or
+`*_test.rb` files never take ownership from production code.
+
+Constants of Ruby and its default libraries, and the top-level constants of the gems in the
+project's `Gemfile.lock` or `gems.locked` (GEM and GIT sources; PATH gems count as project code),
+belong to Ruby and those gems. A project file that reopens one, such as `String` in
+`lib/core_ext/string_ext.rb` or `ActiveRecord::Base` in an initializer, extends it without owning
+it, so using `String` is not a dependency on that file. A file named for such a constant, such as
+`lib/active_record/batch_touching.rb` for `ActiveRecord::BatchTouching`, still owns it. The lockfile
+is read as text, never evaluated.
+
+References whose owner these rules cannot settle (ambiguous), missing definitions, and dynamic
+definitions are omitted, never assigned to an arbitrary file. `Alias = Original` defines
 `Alias` in its own file and records the reference to `Original`; lookup through aliases such as
-`Alias::Child` is not followed. Inherited constant members and singleton-class lexical lookup are
-not modeled. Unqualified root fallback is conservatively suppressed in scopes with an explicit
-superclass, mixins, or dynamic constant operations. Use explicit `::Namespace::Constant` references
-or import rules where those limits matter. Static analysis does not establish runtime load order
+`Alias::Child` is not followed. Use explicit `::Namespace::Constant` references or import rules
+where those limits matter. Static analysis does not establish runtime load order
 or whether a conditional use executes. Qualified declaration owners are stabilized before lookup;
 if they do not stabilize within eight index passes, the project contributes imports only and its
 constant uses are counted as unresolved.
@@ -879,13 +932,26 @@ protocols and semantic component selectors are not shipped; the
 records the decision and probes. Graph queries are available, but semantic CLI tracing is not claimed.
 
 PlantUML support is a small component-diagram subset. `.archignore` does not support negation or
-nested ignore files. Dense graphs can have exponentially many cycles despite iterative traversal.
+nested ignore files.
 
-For file cycle rules, `bundle exec archunit check --cycle-reporting witness` or
-`ArchUnit::CheckOptions.new(cycle_reporting: :witness)` shows one concrete cycle per cyclic group.
-The whole selected graph is checked; a shorter report cannot turn a cycle into a pass. Self-edges,
-external imports and dependencies outside the file selection are treated as in the default mode.
-Use the default exhaustive mode for path-based baselines and when you need every cycle path.
+File cycle rules report the shortest cycle through each file that is on a cycle, each cycle once
+(`cycle_reporting: :shortest`; up to 1.2.0 the default was `:exhaustive`). Every file on a cycle
+appears in at least one reported cycle, and the work stays proportional to files times
+dependencies. Dense graphs can have exponentially many elementary cycles: on Mastodon's and
+Discourse's `app/**/*.rb` with constant analysis, listing all of them did not finish within 90 and
+120 seconds (about 1 and 4 GB), while the shortest cycles take a fraction of a second. Pass
+`cycle_reporting: :exhaustive` (`--cycle-reporting exhaustive`) for every elementary cycle, or
+`:witness` for one cycle per cyclic group. The whole selected graph is checked in every mode; a
+shorter report cannot turn a cycle into a pass. Self-edges, external imports and dependencies
+outside the file selection are treated alike in all modes.
+
+The CLI keeps exhaustive reporting for `baseline` and `check --baseline` unless you pass
+`--cycle-reporting`, because baselines from 1.2.0 and earlier list every cycle path and the paths
+shortest mode does not report would count as stale. Each shortest cycle is also an elementary
+cycle, so an exhaustive baseline still accepts it. To move a baseline to shortest mode, regenerate
+it with `archunit baseline --output FILE --cycle-reporting shortest --force` and check with the
+same flag.
+
 No-target-execution is not an OS sandbox against a hostile, concurrently changing filesystem.
 
 For reproducible Linux/Windows timing, startup, memory and changed-source evidence, see the

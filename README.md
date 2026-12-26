@@ -230,7 +230,7 @@ _Compiled from public GitHub repositories in December 2026. A listing does not i
 | Capability | Public entry point | Details |
 | --- | --- | --- |
 | File boundaries, external modules, naming, locations, custom predicates | `project_files` | [File rules](API.md#file-rules) |
-| Directed dependency cycles, with compact witnesses in 1.2 | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
+| Directed dependency cycles, reported as the shortest cycle through each file | `project_files.should.have_no_cycles` | [Cycle checks](API.md#file-rules) |
 | Restrict calls by name in selected files | `should_not.contain_calls_named` — **1.2+** | [Named-call rules](API.md#named-method-calls) |
 | Select declared classes and require specific method signatures | `project_classes` — **1.2+** | [Class and method rules](API.md#class-declarations) |
 | Named-layer allowlists and blocklists | `project_layers` | [Layer rules](API.md#layer-rules) |
@@ -250,7 +250,7 @@ rule = ArchUnit.project_files.in_path('app/**/*.rb').should.have_no_cycles
 ArchUnit.assert_passes(rule)
 ~~~
 
-By default a failing cycle rule reports every elementary cycle. With
+By default a failing cycle rule reports the shortest cycle through each file on a cycle. With
 `ArchUnit::CheckOptions.new(cycle_reporting: :witness)` (1.2+) it reports one concrete cycle per
 cyclic group instead; either way the whole selection is checked.
 
@@ -332,8 +332,8 @@ violations = rule.check(options)
 
 Expanded analysis builds a project-wide constant index and resolves references on a cold check.
 Expect extra time and memory, especially on large projects; repeated checks can reuse the cached
-graph. A green result still is not proof of runtime behavior: ambiguous, inherited, and dynamic
-lookups can remain unresolved. Verify your rule against a known violation before relying on it in CI.
+graph. A green result still is not proof of runtime behavior: ambiguous and dynamic lookups, and
+constants supplied by classes outside the project, can remain unresolved. Verify your rule against a known violation before relying on it in CI.
 [Resolution details](GUIDE.md#analysis) · [Options and caching](API.md#check-options)
 
 <a id="development-cli"></a>
@@ -420,7 +420,7 @@ Pass an `ArchUnit::CheckOptions` to `rule.check`, to any assertion, or to the RS
 | `source_exclusions` (1.1+) | `[]` | Extra project-relative globs to leave out, without editing `.archignore` |
 | `rails_imports` (1.1+) | `false` | Recognize static `require_dependency` calls |
 | `rails_associations` (1.2+) | `false` | Follow literal `class_name:` values in supported Active Record associations |
-| `cycle_reporting` (1.2+) | `:exhaustive` | `:witness` reports one concrete cycle per cyclic group |
+| `cycle_reporting` (1.2+) | `:shortest` | `:exhaustive` lists every elementary cycle; `:witness` reports one concrete cycle per cyclic group |
 | `logging` | `nil` | An `ArchUnit::LoggingOptions` value for this check |
 
 Logging is off by default and belongs to one check; there is no process-wide configuration.
@@ -487,13 +487,14 @@ provide bounded evidence, not upstream architecture/security judgments or a univ
 - Empty subject selections fail by default; they are usually a typo, not a clean architecture.
 - Malformed included Ruby raises `SourceParseError`. Exclude identified generator templates
   explicitly; a rule selector does not narrow whole-project source discovery.
-- Runtime-derived imports, ambiguous constants, inherited lookup, and metaprogramming can stay
-  unresolved. Passing a policy describes the resolved static model—not complete runtime behavior.
+- Runtime-derived imports, ambiguous constants, constants inherited from outside the project, and
+  metaprogramming can stay unresolved. Passing a policy describes the resolved static model—not complete runtime behavior.
 - Whole-project exclusions and rule selectors serve different purposes. Source symlinks are skipped;
   cached graphs require explicit clearing after edits in a long-lived process.
 - Full method-call/signature protocols and semantic component selectors are **not shipped**.
   The [semantic evaluation](https://github.com/dragonsec-ai/ArchUnitRuby/blob/main/design/semantic-boundaries.md)
-  is a decision record, not feature parity. Dense cycle enumeration can still be expensive.
+  is a decision record, not feature parity. Opt-in exhaustive cycle enumeration can be very
+  expensive on dense graphs; the default reports the shortest cycle through each file.
 
 [Full analysis contract](GUIDE.md#analysis) · [Errors and troubleshooting](API.md#errors)
 

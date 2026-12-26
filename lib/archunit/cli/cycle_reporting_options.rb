@@ -5,15 +5,19 @@ module ArchUnit
     # Parsing and preflight validation for the file cycle report policy.
     # @api private
     module CycleReportingOptions
+      # The shortest cycle through each file, unless a baseline is written or read: baselines
+      # from 1.2 and earlier hold every cycle path, and checking them in shortest mode would turn
+      # their extra paths into stale entries.
       def cycle_reporting
-        @cycle_reporting || 'exhaustive'
+        @cycle_reporting || (baseline_path || command == 'baseline' ? 'exhaustive' : 'shortest')
       end
 
       private
 
       def cycle_reporting_option(options)
-        options.on('--cycle-reporting MODE', %w[exhaustive witness],
-                   'File cycles: exhaustive (default) or one witness per cyclic group') do |value|
+        options.on('--cycle-reporting MODE', %w[exhaustive shortest witness],
+                   'File cycles: the shortest cycle through each file (default; exhaustive',
+                   'with baselines), every cycle path, or one witness per cyclic group') do |value|
           @cycle_reporting = value
         end
       end
