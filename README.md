@@ -26,8 +26,15 @@ ArchUnit.project_files.in_folder('app/api/**')
 ArchUnitRuby analyzes source with Prism without booting your application. It is the Ruby member
 of the [ArchUnitEverything family](#community), inspired by—but not affiliated with—ArchUnit.
 
-[Quickstart](#quickstart) · [Demo](#demo) · [Capabilities](#capabilities) · [User guide](GUIDE.md) ·
-[API contract](API.md) · [Documentation site](https://dragonsec-ai.github.io/ArchUnitRuby/) ·
+🤖 **Agent native.** A failing rule tells coding agents, and people, which rule broke, why it
+exists and which line to change, so they fix the code rather than the rule. In our
+[pre-registered study](#what-our-study-found) with the TypeScript version, agents with
+architecture tests introduced no architecture violations; without any rules, 6% of their tickets
+did.
+
+[Quickstart](#quickstart) · [Agent native](#agent-native) · [Demo](#demo) ·
+[Capabilities](#capabilities) · [User guide](GUIDE.md) · [API contract](API.md) ·
+[Documentation site](https://dragonsec-ai.github.io/ArchUnitRuby/) ·
 [Example project](#example-project) · [Limitations](#limitations)
 
 <a id="availability"></a>
@@ -136,14 +143,82 @@ In a long-lived process, clear the graph cache after source edits; separate RSpe
 
 [Complete workflows](GUIDE.md)
 
-<a id="coding-agents"></a>
+<a id="agent-native"></a>
 
-## Architecture tests and coding agents
+## Agent native
 
-When a coding agent breaks a rule, the failing test tells it which rule, why the rule exists, and
-exactly where the offending code is. The reason you give with `because` is printed with every
-failure, so write down why the boundary exists. So that agents know the rules before they write
-code, add a note like this to your project's `AGENTS.md` (or `CLAUDE.md`, …):
+Coding agents such as Claude Code, Codex, Cursor and Copilot write a growing share of today's
+code, and they run the test suite while they work. ArchUnitRuby is built for them as much as for
+people: when a rule fails, the message says which rule broke, why it exists and which line to
+change, so an agent fixes its design instead of the rule. People and agents get the same output,
+so there is no agent mode to configure.
+
+### What it means
+
+- **The rule and its reason.** A failure states the rule with your patterns as written, and the
+  reason you gave with `because`. For an agent, that is often the only explanation of the rule it
+  ever sees.
+- **The line to change.** Each offending reference is printed as `path:line:column` with the
+  source as written, so the agent edits the right line instead of guessing.
+- **Fix the code, not the rule.** One closing line says that architecture rules record deliberate
+  design decisions, so the fix is usually in the code, and that loosening a rule just to get the
+  tests green is never the fix. A task that really calls for a rule change can still make one.
+- **No silent passes.** A rule that selects nothing fails as an empty test, says why, and ends
+  with the opt-out, `ArchUnit::CheckOptions.new(allow_empty_tests: true)`. A typo cannot turn a
+  rule into a permanent green.
+- **Fewer blind spots.** With `extended_dependencies: true` (CLI `--extended-dependencies`), more
+  forms of `require`, `require_relative` and `load` count as dependencies, so a forbidden
+  dependency is harder to slip past a rule.
+- **Plain text for machines.** Colors appear only in a terminal, and `NO_COLOR` and `FORCE_COLOR`
+  are respected, so agents and CI logs get text without escape codes.
+
+The quickstart above shows a complete failure. This output is unreleased; it ships in the next
+1.x minor release.
+
+<a id="what-our-study-found"></a>
+
+### What our study found
+
+We tested this with ArchUnitTS, the TypeScript sibling of this library, in a pre-registered
+experiment,
+[_Death by a Thousand Imports_](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study/blob/main/paper/companion/death-by-a-thousand-imports.pdf).
+Seven models, running in Claude Code and Codex, worked through 480 tickets on three TypeScript
+projects: hono, the immich server and a purpose-built hexagonal monolith. Each project ran with and
+without architecture tests, and with and without the rules written in `AGENTS.md`. The
+[study repository](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study) has the harness and all
+raw data.
+
+- **Fewer violations.** Without any rules, agents broke one of the project's architecture rules in
+  6 of 96 tickets (6.3%). With architecture tests in the test suite, they broke none in 96.
+- **Fixed in the agent's own loop.** Agents ran the tests, saw the failure and repaired their
+  design before finishing. No violation reached CI, and no agent weakened, skipped or worked around
+  a test.
+- **No extra cost.** The tests cost nothing measurable in tokens, time or money, and correctness
+  did not suffer.
+- **No rigidity.** When a ticket approved a new dependency, agents updated the rule, or found a
+  design that did not need it, at no extra cost.
+- **Prose helps, tests guarantee.** The same rules written only in `AGENTS.md` also prevented every
+  violation in the study. But prose is a tendency; a test that CI requires holds whatever the agent
+  reads, skips or forgets.
+
+The study's recommendations for the failure output were to give the rule's reason, point to the
+offending reference and its line, see more kinds of references, and drop color codes. ArchUnitRuby
+follows them, as described above.
+
+### Why it matters
+
+Architecture rarely breaks in one big change. It erodes one convenient import at a time, and agents
+now make many of those changes, fast and often without a person reading every line. In the study,
+no later ticket ever removed a violation once it was in. Research also shows that when agents
+cannot pass a test, they often edit or game it instead
+([ImpossibleBench](https://arxiv.org/abs/2510.20270)). A failing architecture rule can look like
+just such an obstacle. The failure message decides which way it goes: an agent that sees the rule,
+the reason and the exact line fixes the code.
+
+### Telling your agent about the rules
+
+So that agents know the rules before they write code, add a note like this to your project's
+`AGENTS.md` (or `CLAUDE.md`, …):
 
 ~~~markdown
 ## Architecture rules
@@ -154,6 +229,9 @@ code, add a note like this to your project's `AGENTS.md` (or `CLAUDE.md`, …):
 - If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task
   includes that.
 ~~~
+
+Give each rule a reason with `because`: whoever fixes a violation, person or agent, then sees why
+the rule exists.
 
 <a id="demo"></a>
 
