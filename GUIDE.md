@@ -641,8 +641,9 @@ superclass, mixins, or dynamic constant operations. Use explicit `::Namespace::C
 or import rules where those limits matter. With extended dependencies (unreleased), a lookup that
 names its constant literally also counts: `Object.const_get('Db::Store')` (or `Module`/`Kernel`, or
 a leading `::`), `Db.const_get(:Store)`, and `'Db::Store'.constantize` or `safe_constantize`.
-Computed names, and receiverless or `self` lookups whose meaning depends on the runtime receiver,
-stay invisible. Static analysis does not establish runtime load order
+Computed names or `const_get` inheritance flags, and receiverless or `self` lookups whose meaning
+depends on the runtime receiver, stay invisible. With a literal `false` flag, `Module` and `Kernel`
+lookups do not fall back to the top level. Static analysis does not establish runtime load order
 or whether a conditional use executes. Qualified declaration owners are stabilized before lookup;
 if they do not stabilize within eight index passes, the project contributes imports only and its
 constant uses are counted as unresolved.
@@ -779,11 +780,10 @@ clean `passed` result. Raw violations stay visible, with separate accepted/new/s
 `check` never rewrites debt. Explicitly regenerate with `baseline --output ... --force` only after
 reviewing changes; recording debt is not proof that the architecture passes.
 
-Cycle entries are the reported cycle paths, so they depend on `--cycle-reporting`, whose default
-stays `exhaustive`. With `--cycle-reporting shortest` (unreleased), each reported cycle is also an
-exhaustive one, so an exhaustive baseline accepts every reported cycle, but its other cycle entries
-become stale and fail the check. Write and check a baseline with the same mode. On a large tangle,
-the exhaustive list can exceed the 10,000-entry baseline limit.
+Baselines require exhaustive cycle reporting (the default) for both writing and checking.
+`--cycle-reporting shortest` and `witness` can omit paths, so accepting their output could hide a
+new cycle. Use them for diagnosis without a baseline. On a large tangle, the exhaustive list can
+exceed the 10,000-entry baseline limit.
 
 Versioned fingerprints use rule names, structured violation data and analysis scope/settings, not
 message prose, line numbers or absolute checkout paths. Line edits/relocation preserve identities;

@@ -58,26 +58,40 @@ RSpec.describe ArchUnit::Common::Extraction::Edge do
     expect(value.import_kinds).to be_frozen
   end
 
-  it 'keeps import locations for messages outside equality, hash and to_h' do
+  it 'keeps reference locations for messages outside equality, hash and to_h' do
     location = ArchUnit::DependencyEvidence.new(
       source: 'lib/source.rb', kind: :require, name: 'target', line_number: 1
     )
     located = described_class.new(
       source: 'lib/source.rb', target: 'lib/target.rb', external: false,
-      import_kinds: %i[require require_relative], import_locations: [location, location]
+      import_kinds: %i[require require_relative], reference_locations: [location, location]
     )
 
     expect(located).to eq(edge)
     expect(located.hash).to eq(edge.hash)
     expect(located.to_h).to eq(edge.to_h)
-    expect(located.import_locations).to eq([location])
-    expect(located.import_locations).to be_frozen
-    expect(edge.import_locations).to eq([])
-    expect(located.with(external: true).import_locations).to eq([location])
-    expect(Marshal.load(Marshal.dump(located)).import_locations).to eq([location])
+    expect(located.reference_locations).to eq([location])
+    expect(located.reference_locations).to be_frozen
+    expect(edge.reference_locations).to eq([])
+    expect(located.with(external: true).reference_locations).to eq([location])
+    expect(Marshal.load(Marshal.dump(located)).reference_locations).to eq([location])
     expect do
-      described_class.new(source: 'a.rb', target: 'b.rb', external: false, import_locations: ['x'])
-    end.to raise_error(ArgumentError, 'import_locations must contain DependencyEvidence values')
+      described_class.new(
+        source: 'a.rb', target: 'b.rb', external: false, reference_locations: ['x']
+      )
+    end.to raise_error(ArgumentError, 'reference_locations must contain DependencyEvidence values')
+  end
+
+  it 'keeps same-line occurrences distinct without changing structured evidence' do
+    first = ArchUnit::DependencyEvidence.new(
+      source: 'lib/source.rb', kind: :require, name: 'target', line_number: 1, column: 1
+    )
+    second = first.with(column: 19)
+    located = edge.with(evidence: [first, second, first])
+
+    expect(located.evidence).to eq([first])
+    expect(located.reference_locations.map(&:column)).to eq([1, 19])
+    expect(located.with(evidence: []).reference_locations).to be_empty
   end
 
   it 'rejects unknown import kinds' do

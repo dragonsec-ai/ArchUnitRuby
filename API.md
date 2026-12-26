@@ -414,7 +414,9 @@ supported operands, and a literal `send` or `__send__` (or `public_send` with a 
 of `require`, `require_relative` or `load`, recorded with the sent method's import kind. With
 `dependency_analysis: :imports_and_constants`, literal `Object.const_get('A::B')`,
 `Owner.const_get(:B)` and `'A::B'.constantize` (or `safe_constantize`) also count as constant
-references. These edges can reveal previously missed violations, so the option is off by default
+references. A computed `const_get` inheritance flag is not resolved, and literal `false` disables
+the top-level fallback for `Module` and `Kernel`. These edges can reveal previously missed violations,
+so the option is off by default
 and the default graph is unchanged. It is immutable, validated and part of graph-cache identity;
 an enabled CLI scope has its own baseline identity and adds `extended_dependencies: true` to its
 analysis scope and to the JSON report.
@@ -637,9 +639,8 @@ Schema-1 CLI output adds `baseline` metadata. During check it contains `status: 
 original type/message/details and adds `baseline.status` (`accepted` / `new`) and nullable
 `baseline.fingerprint`. Per-rule status can be `accepted`. Existing summary violation counts remain
 raw counts, not just new debt. Invalid input/IO/analysis exits 2, new/stale debt exits 1.
-Unreleased: with `--cycle-reporting shortest`, each reported cycle is also an exhaustive one, so a
-baseline written in the default exhaustive mode accepts every shortest cycle, but its other cycle
-entries become stale and fail the check. Write and check a baseline with the same mode. Atomic
+Baseline creation and checking both require exhaustive cycle reporting (the default). The
+`shortest` and `witness` modes are rejected because either could hide new cycle paths. Atomic
 creation uses a same-directory hard link (unsupported filesystems fail closed); force replacement
 uses rename after rejecting non-regular paths. Concurrent hostile filesystem mutation is outside
 this library's isolation guarantees. Do not blindly regenerate baselines in CI.

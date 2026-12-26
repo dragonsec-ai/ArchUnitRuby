@@ -23,7 +23,7 @@ module ArchUnit
             source: first.source, target: first.target, external: first.external,
             import_kinds: parallel_edges.flat_map(&:import_kinds),
             evidence: parallel_edges.flat_map(&:evidence),
-            import_locations: parallel_edges.flat_map(&:import_locations)
+            reference_locations: parallel_edges.flat_map(&:reference_locations)
           )
         end
       end

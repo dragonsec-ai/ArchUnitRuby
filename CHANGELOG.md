@@ -49,9 +49,8 @@
 - Add `cycle_reporting: :shortest` (CLI `--cycle-reporting shortest`), which reports only the
   shortest cycle through each file that is on a cycle instead of every elementary cycle, whose
   number can grow exponentially. Every file on a cycle still appears, in at most one cycle per
-  file. Exhaustive output stays the default. Each shortest cycle is also an exhaustive one, so an
-  exhaustive baseline accepts every reported cycle, but its other cycle entries become stale and
-  fail `check --baseline`: write and check a baseline with the same mode.
+  file. Exhaustive output stays the default and is required for baseline creation and checks;
+  shorter reports can omit paths and thereby hide new cycle debt.
 - Keep the `because` reason when a rule is refined after it, for example with another
   `.in_folder(...)`, `.matching(...)` or `.layer(...)`; it was dropped.
 - Stop aborting a check on bytes that are invalid in a file's encoding: in a comment scanned for

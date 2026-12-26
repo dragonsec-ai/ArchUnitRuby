@@ -56,7 +56,7 @@ RSpec.describe 'expanded dependency analysis through the public API' do
         import_kinds: [:require_relative]
       )
     )
-    expect(edge.import_locations).to contain_exactly(
+    expect(edge.reference_locations).to contain_exactly(
       have_attributes(line_number: 2, column: 1, text: 'require_relative path')
     )
   end

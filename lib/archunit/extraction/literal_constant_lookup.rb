@@ -13,8 +13,8 @@ module ArchUnit
 
       CONSTANT_PATH = /\A(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*\z/
       CONSTANTIZE = %i[constantize safe_constantize].freeze
-      ROOT_RECEIVERS = %w[Object Module Kernel].freeze
-      private_constant :CONSTANT_PATH, :CONSTANTIZE, :ROOT_RECEIVERS
+      OBJECT_FALLBACK_RECEIVERS = %w[Module Kernel].freeze
+      private_constant :CONSTANT_PATH, :CONSTANTIZE, :OBJECT_FALLBACK_RECEIVERS
 
       private
 
@@ -26,20 +26,33 @@ module ArchUnit
       end
 
       def const_get_name(node)
-        owner = static_name(node.receiver) if node.receiver
+        owner = static_name(node.receiver)
         arguments = node.arguments&.arguments || []
-        name = literal_constant(arguments.first) if owner && [1, 2].include?(arguments.length)
-        name && scoped_name(owner, name)
+        return unless owner && (1..2).cover?(arguments.length)
+
+        name = literal_constant(arguments.first)
+        name && const_get_scope(owner, name, arguments[1])
       end
 
-      # Object, Module, Kernel and a leading :: look the name up from the top level; any other
-      # constant receiver reads like the code `Receiver::Name`.
-      def scoped_name(owner, name)
-        if name.start_with?('::') || ROOT_RECEIVERS.include?(owner.delete_prefix('::'))
+      def const_get_scope(owner, name, inheritance)
+        case inheritance
+        when nil, Prism::TrueNode then scoped_name(owner, name, inherit: true)
+        when Prism::FalseNode then scoped_name(owner, name, inherit: false)
+        end
+      end
+
+      # Module and Kernel only fall back to Object when inheritance is enabled.
+      def scoped_name(owner, name, inherit:)
+        if name.start_with?('::') || root_receiver?(owner, inherit:)
           return "::#{name.delete_prefix('::')}"
         end
 
         "#{owner}::#{name}"
+      end
+
+      def root_receiver?(owner, inherit:)
+        receiver = owner.delete_prefix('::')
+        receiver == 'Object' || (inherit && OBJECT_FALLBACK_RECEIVERS.include?(receiver))
       end
 
       # ActiveSupport resolves constantize from Object, so the name is absolute.

@@ -56,7 +56,7 @@ RSpec.describe ArchUnit::Extraction, '.extract_dependencies' do
     edge = described_class.extract_dependencies(@project_root).find(&:external)
 
     expect(edge.evidence).to eq([])
-    expect(edge.import_locations).to contain_exactly(
+    expect(edge.reference_locations).to contain_exactly(
       have_attributes(source: 'lib/example.rb', kind: :require, name: 'json', line_number: 3,
                       end_line: 3, column: 3, text: "require 'json'")
     )

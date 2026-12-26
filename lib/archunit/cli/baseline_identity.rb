@@ -73,8 +73,9 @@ module ArchUnit
       end
 
       def self.cycle(value)
-        if value.witness?
-          raise ArgumentError, 'cycle witness reporting is incompatible with baselines'
+        reporting = value.reporting
+        if reporting != :exhaustive
+          raise ArgumentError, "cycle #{reporting} reporting is incompatible with baselines"
         end
 
         edges = value.cycle.map { |item| edge(item) }

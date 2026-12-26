@@ -60,7 +60,7 @@ RSpec.describe 'explicit Rails import analysis' do
         expect(edge.evidence).to contain_exactly(located)
       else
         expect(edge.evidence).to be_empty
-        expect(edge.import_locations).to contain_exactly(located)
+        expect(edge.reference_locations).to contain_exactly(located)
       end
     end
   end

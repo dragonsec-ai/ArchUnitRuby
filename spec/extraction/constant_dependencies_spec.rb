@@ -240,6 +240,31 @@ RSpec.describe ArchUnit::Extraction, 'constant dependencies' do
     )
   end
 
+  it 'honors literal const_get inheritance flags without guessing a computed flag' do
+    source('lib/root_value.rb', 'class RootValue; end')
+    source('lib/module_value.rb', 'class Module; class OwnValue; end; end')
+    source('app/api/request.rb', <<~RUBY)
+      Module.const_get(:RootValue, false)
+      Kernel.const_get(:RootValue, false)
+      Module.const_get(:RootValue, use_inheritance?)
+      Module.const_get(:RootValue)
+      Module.const_get(:RootValue, true)
+      Object.const_get(:RootValue, false)
+      Module.const_get('::RootValue', false)
+      Module.const_get(:OwnValue, false)
+    RUBY
+
+    extended = options.with(extended_dependencies: true)
+    evidence = described_class.extract_graph(@root, options: extended)
+                              .select { |edge| edge.source == 'app/api/request.rb' }
+                              .flat_map(&:evidence)
+                              .select { |item| item.text&.include?('.const_get(') }
+    expect(evidence.map { |item| [item.line_number, item.name] }).to contain_exactly(
+      [4, '::RootValue'], [5, '::RootValue'], [6, '::RootValue'], [7, '::RootValue'],
+      [8, 'Module::OwnValue']
+    )
+  end
+
   it 'shares cached indices across rules and refreshes changed definitions on clear_cache' do
     source('lib/item.rb', 'class Item; end')
     source('app/api/request.rb', 'Item.new')

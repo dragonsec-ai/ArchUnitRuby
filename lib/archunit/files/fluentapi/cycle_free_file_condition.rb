@@ -49,7 +49,7 @@ module ArchUnit
         def cycle_violations(internal_edges, nodes, options)
           edges = edges_within(internal_edges, nodes)
           Assertion.gather_cycle_violations(cycle_paths(edges, options.cycle_reporting),
-                                            witness: options.cycle_reporting == :witness)
+                                            reporting: options.cycle_reporting)
         end
 
         def cycle_paths(edges, reporting)

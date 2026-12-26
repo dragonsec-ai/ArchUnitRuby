@@ -10,24 +10,32 @@ module ArchUnit
       Edge = Data.define(:source, :target, :external, :import_kinds, :evidence) do
         include LocationAttributes
 
-        # `import_locations` keeps where the imports behind the edge are written when `evidence`
-        # stays empty, so failure messages can still point at them. It is not a member, so
-        # equality, `hash`, `to_h` and JSON reports ignore it.
-        # @param import_locations [Array<DependencyEvidence>] import calls behind the edge
+        # `reference_locations` keeps the exact locations for failure messages, even when
+        # `evidence` is empty or compares references on the same line as equal. It is not a
+        # member, so equality, `hash`, `to_h` and structured evidence ignore it.
+        # @param reference_locations [Array<DependencyEvidence>] occurrences behind the edge
         def initialize( # rubocop:disable Metrics/ParameterLists
-          source:, target:, external:, import_kinds: [], evidence: [], import_locations: []
+          source:, target:, external:, import_kinds: [], evidence: [], reference_locations: evidence
         )
           source = immutable_identifier(source, :source)
           target = immutable_identifier(target, :target)
           validate_external(external)
-          @import_locations = immutable_evidence(import_locations, :import_locations)
+          @reference_locations = immutable_locations(reference_locations)
           super(source:, target:, external:, import_kinds: immutable_import_kinds(import_kinds),
                 evidence: immutable_evidence(evidence, :evidence))
         end
 
-        # @return [Array<DependencyEvidence>] where the imports behind the edge are written
+        # @return [Array<DependencyEvidence>] where the references behind the edge are written
         # @api private
-        attr_reader :import_locations
+        attr_reader :reference_locations
+
+        # Replacing evidence also replaces its locations unless an explicit sidecar is supplied.
+        def with(**changes)
+          if changes.key?(:evidence) && !changes.key?(:reference_locations)
+            changes[:reference_locations] = changes[:evidence]
+          end
+          super
+        end
 
         # External identifiers and project paths occupy different namespaces.
         def self_dependency?
@@ -37,7 +45,7 @@ module ArchUnit
         private
 
         def location_attributes
-          { import_locations: }
+          { reference_locations: }
         end
 
         def immutable_identifier(value, attribute)
@@ -64,9 +72,13 @@ module ArchUnit
           kinds.freeze
         end
 
-        def immutable_evidence(values, attribute)
-          evidence = Array(values).uniq.freeze
-          return evidence if evidence.all?(DependencyEvidence)
+        def immutable_locations(values)
+          immutable_evidence(values, :reference_locations) { |item| [item, item.column, item.text] }
+        end
+
+        def immutable_evidence(values, attribute, &identity)
+          evidence = Array(values)
+          return evidence.uniq(&identity).freeze if evidence.all?(DependencyEvidence)
 
           raise ArgumentError, "#{attribute} must contain DependencyEvidence values"
         end

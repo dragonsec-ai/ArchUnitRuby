@@ -73,7 +73,7 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
         import_kinds: [:require_relative]
       )
     )
-    locations = dependencies.first.import_locations
+    locations = dependencies.first.reference_locations
     expect(locations.map { |item| [item.line_number, item.column, item.text] })
       .to eq([[1, 1, "require_relative 'target'"], [2, 1, "require_relative 'target'"]])
   end
@@ -87,7 +87,8 @@ RSpec.describe ArchUnit::Extraction, '.extract_graph' do
     create_file('lib/target.rb')
 
     locations = extract.reject { |edge| edge.source == edge.target }.to_h do |edge|
-      [edge.source, edge.import_locations.map { |item| [item.line_number, item.column, item.text] }]
+      locations = edge.reference_locations.map { |item| [item.line_number, item.column, item.text] }
+      [edge.source, locations]
     end
 
     expect(locations).to eq(

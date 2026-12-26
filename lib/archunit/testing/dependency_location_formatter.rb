@@ -29,16 +29,11 @@ module ArchUnit
 
       def edge_location_lines(edge)
         target = printable(edge.target)
-        references = recorded_references(edge)
+        references = edge.reference_locations
         return ["#{printable(edge.source)} -> #{target}"] if references.empty?
 
         references.sort_by { |evidence| [evidence.line_number, evidence.column || 0] }
                   .map { |evidence| evidence_line(evidence, target) }
-      end
-
-      # Import-only analysis keeps `evidence` empty and records the import calls separately.
-      def recorded_references(edge)
-        edge.evidence.empty? ? edge.import_locations : edge.evidence
       end
 
       def evidence_line(evidence, target)

@@ -30,8 +30,8 @@ RSpec.describe 'Failure output' do
   let(:closing_note) { ArchUnit::Testing::FailureFormatter::CLOSING_NOTE }
   let(:files) { ArchUnit.project_files(@root) }
 
-  def failure(rule)
-    ArchUnit.assert_passes(rule)
+  def failure(rule, options = nil)
+    ArchUnit.assert_passes(rule, options)
     raise 'expected the rule to fail'
   rescue ArchUnit::AssertionFailure => e
     e.message
@@ -55,6 +55,22 @@ RSpec.describe 'Failure output' do
 
       #{closing_note}
     TEXT
+  end
+
+  %i[imports imports_and_constants].each do |mode|
+    it "locates both forbidden imports on the same line in #{mode} mode" do
+      @root.join('app/api/request.rb').write(
+        "require_relative '../database/store'; require_relative '../database/store'"
+      )
+      rule = files.in_folder('app/api/**').should_not.depend_on_files.in_folder('app/database/**')
+      options = ArchUnit::CheckOptions.new(dependency_analysis: mode)
+
+      expect(failure(rule, options)).to include(
+        'Found 1 architecture violation:',
+        "app/api/request.rb:1:1 -> app/database/store.rb   require_relative '../database/store'",
+        "app/api/request.rb:1:39 -> app/database/store.rb   require_relative '../database/store'"
+      )
+    end
   end
 
   it 'aligns every line of a multi-line reason under the first' do

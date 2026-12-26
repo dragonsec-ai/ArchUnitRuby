@@ -110,7 +110,7 @@ module ArchUnit
         external: target.nil?,
         import_kinds: [import.import_kind],
         evidence: include_evidence ? located : [],
-        import_locations: include_evidence ? [] : located
+        reference_locations: located
       )
     end
     private_class_method :dependency_edge
